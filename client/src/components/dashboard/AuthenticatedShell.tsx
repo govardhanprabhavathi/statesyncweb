@@ -4,10 +4,6 @@ import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Activity,
-  AlertTriangle,
-  Cloud,
-  CloudOff,
   FolderKanban,
   GitCompareArrows,
   HardDriveDownload,
@@ -18,25 +14,49 @@ import {
   Menu,
   RefreshCw,
   Settings,
-  ShieldCheck,
   User as UserIcon,
   X,
 } from "lucide-react";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { StatusDot } from "@/components/ui/ConsolePrimitives";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { syncClientService } from "@/services/syncClientService";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 
-const NAV_LINKS = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
-  { href: "/dashboard/workspaces", label: "My Workspaces", icon: FolderKanban },
-  { href: "/dashboard/devices", label: "Connected Devices", icon: Laptop },
-  { href: "/dashboard/recovery", label: "Recovery Center", icon: HardDriveDownload },
-  { href: "/dashboard/history", label: "Version History", icon: History },
-  { href: "/dashboard/conflicts", label: "Conflict Resolution", icon: GitCompareArrows },
-  { href: "/dashboard/settings", label: "Settings", icon: Settings },
+interface NavGroup {
+  label: string;
+  items: Array<{
+    href: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  }>;
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    label: "Workspace",
+    items: [
+      { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+      { href: "/dashboard/workspaces", label: "My workspaces", icon: FolderKanban },
+    ],
+  },
+  {
+    label: "Continuity",
+    items: [
+      { href: "/dashboard/devices", label: "Connected devices", icon: Laptop },
+      { href: "/dashboard/recovery", label: "Recovery center", icon: HardDriveDownload },
+      { href: "/dashboard/history", label: "Version history", icon: History },
+      { href: "/dashboard/conflicts", label: "Conflict resolution", icon: GitCompareArrows },
+    ],
+  },
+  {
+    label: "Account",
+    items: [
+      { href: "/dashboard/settings", label: "Settings", icon: Settings },
+    ],
+  },
 ];
 
 function ShellInner({ children }: { children: React.ReactNode }) {
@@ -81,92 +101,99 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   if (!user) return null;
 
   const renderNav = (closeOnClick = false) => (
-    <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Workspace Navigation">
-      {NAV_LINKS.map((item) => {
-        const Icon = item.icon;
-        const isActive =
-          item.href === "/dashboard"
-            ? pathname === "/dashboard"
-            : pathname.startsWith(item.href);
+    <nav className="flex-1 px-3 py-4 overflow-y-auto" aria-label="Workspace navigation">
+      {NAV_GROUPS.map((group, groupIndex) => (
+        <div key={group.label} className={groupIndex === 0 ? "mt-1" : "mt-6"}>
+          <p className="px-3 mb-2 text-xs font-normal text-[#85858b]">
+            {group.label}
+          </p>
+          <div className="space-y-1">
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const isActive =
+                item.href === "/dashboard"
+                  ? pathname === "/dashboard"
+                  : pathname.startsWith(item.href);
 
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={() => {
-              if (closeOnClick) setMobileMenuOpen(false);
-            }}
-            className={cn(
-              "flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-              isActive
-                ? "bg-blue-600/15 text-blue-400 border border-blue-500/30"
-                : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-100 border border-transparent"
-            )}
-          >
-            <span className="flex items-center gap-3">
-              <Icon
-                className={cn(
-                  "h-4 w-4 shrink-0",
-                  isActive ? "text-blue-400" : "text-slate-400"
-                )}
-              />
-              <span>{item.label}</span>
-            </span>
-          </Link>
-        );
-      })}
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => {
+                    if (closeOnClick) setMobileMenuOpen(false);
+                  }}
+                  className={cn(
+                    "flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm transition-colors duration-150",
+                    isActive
+                      ? "bg-[#232325] font-medium text-[#ededed] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                      : "font-normal text-[#a1a1a6] hover:bg-[#19191b] hover:text-[#ededed]"
+                  )}
+                >
+                  <span className="flex w-4 shrink-0 items-center justify-center">
+                    <Icon
+                      className={cn(
+                        "h-4 w-4",
+                        isActive ? "text-[#ededed]" : "text-[#85858b]"
+                      )}
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </nav>
   );
 
+  const statusTone = !isOnline
+    ? "warning"
+    : syncStatus === "conflict" || activeConflict
+      ? "negative"
+      : syncStatus === "syncing"
+        ? "accent"
+        : "positive";
+
+  const statusText = !isOnline
+    ? `Offline · ${pendingQueueCount} queued`
+    : syncStatus === "conflict" || activeConflict
+      ? "Sync conflict"
+      : syncStatus === "syncing"
+        ? "Syncing"
+        : "Connected";
+
   return (
-    <div className="min-h-screen bg-[#080c14] text-slate-100 flex">
+    <div className="min-h-screen bg-[#141415] text-[#ededed] flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col border-r border-slate-800/80 bg-[#0b111d] shrink-0">
-        <div className="h-16 flex items-center px-5 border-b border-slate-800/80">
-          <BrandLogo href="/dashboard" variant="dark" showTagline />
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col border-r border-white/[0.08] bg-[#0f0f10] shrink-0">
+        <div className="h-14 flex items-center px-4 border-b border-white/[0.08]">
+          <BrandLogo href="/dashboard" variant="dark" />
         </div>
 
         {renderNav()}
 
-        <div className="p-4 border-t border-slate-800/80 space-y-3">
-          <div className="rounded-xl border border-slate-800 bg-[#0f172a]/70 p-3.5 space-y-2">
+        <div className="p-4 border-t border-white/[0.08] space-y-3">
+          <div className="rounded-xl border border-white/[0.08] bg-[#19191b] p-3.5 space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-slate-400">Sync Engine</span>
-              {isOnline ? (
-                <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
-                  <Cloud className="h-3.5 w-3.5" />
-                  Online
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-amber-400 font-medium">
-                  <CloudOff className="h-3.5 w-3.5" />
-                  Offline
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between text-xs text-slate-300">
-              <span>Queued ops</span>
-              <span className="font-mono font-semibold text-blue-400">
+              <span className="text-[#85858b]">Sync queue</span>
+              <span className="font-mono text-[#ededed] tabular-nums">
                 {pendingQueueCount}
               </span>
             </div>
-
+            <StatusDot tone={statusTone} label={statusText} />
             {pendingQueueCount > 0 && isOnline && (
               <button
                 type="button"
                 onClick={() => void syncClientService.flushQueue()}
-                className="w-full mt-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 py-1.5 text-xs font-medium text-blue-300 hover:bg-blue-500/20 cursor-pointer"
+                className="w-full h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#232325] text-xs font-medium text-[#ededed] hover:bg-[#2c2c30] cursor-pointer"
               >
-                <RefreshCw className="h-3 w-3" />
-                Replay Pending Ops
+                <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                Replay queued ops
               </button>
             )}
-          </div>
-
-          <div className="flex items-center gap-2 text-xs text-slate-500 px-1">
-            <ShieldCheck className="h-3.5 w-3.5 text-blue-500 shrink-0" />
-            <span>IndexedDB + Socket.IO Active</span>
           </div>
         </div>
       </aside>
@@ -175,19 +202,19 @@ function ShellInner({ children }: { children: React.ReactNode }) {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/60"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-slate-800 bg-[#0b111d]">
-            <div className="h-16 flex items-center justify-between px-5 border-b border-slate-800">
+          <aside className="relative z-10 flex w-64 flex-col border-r border-white/[0.08] bg-[#0f0f10]">
+            <div className="h-14 flex items-center justify-between px-4 border-b border-white/[0.08]">
               <BrandLogo href="/dashboard" variant="dark" />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close navigation menu"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+                className="rounded-lg p-1.5 text-[#a1a1a6] hover:bg-[#19191b] hover:text-[#ededed] cursor-pointer"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
             {renderNav(true)}
@@ -197,114 +224,67 @@ function ShellInner({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-16 border-b border-slate-800/80 bg-[#0b111d]/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-14 border-b border-white/[0.08] bg-[#141415]/95 backdrop-blur-sm px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 hover:text-white cursor-pointer"
+              className="lg:hidden inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#19191b] text-[#a1a1a6] hover:text-[#ededed] cursor-pointer"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-4 w-4" strokeWidth={1.5} />
             </button>
 
-            <div className="flex items-center gap-2 text-xs">
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium",
-                  !isOnline
-                    ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                    : syncStatus === "conflict" || activeConflict
-                      ? "border-red-500/30 bg-red-500/10 text-red-300"
-                      : syncStatus === "syncing"
-                        ? "border-blue-500/30 bg-blue-500/10 text-blue-300"
-                        : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                )}
-              >
-                <span
-                  className={cn(
-                    "h-1.5 w-1.5 rounded-full",
-                    !isOnline
-                      ? "bg-amber-400"
-                      : syncStatus === "conflict" || activeConflict
-                        ? "bg-red-400"
-                        : syncStatus === "syncing"
-                          ? "bg-blue-400 animate-pulse"
-                          : "bg-emerald-400"
-                  )}
-                />
-                {!isOnline
-                  ? `Offline Mode (${pendingQueueCount} queued)`
-                  : syncStatus === "conflict" || activeConflict
-                    ? "Sync Conflict"
-                    : syncStatus === "syncing"
-                      ? "Synchronizing..."
-                      : "Real-Time Ready"}
-              </span>
+            <StatusDot tone={statusTone} label={statusText} />
 
-              {activeConflict && (
-                <Link
-                  href="/dashboard/conflicts"
-                  className="hidden sm:inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2.5 py-1 text-xs font-medium text-red-300 hover:bg-red-500/25"
-                >
-                  <AlertTriangle className="h-3 w-3" />
-                  Resolve Conflict
-                </Link>
-              )}
-            </div>
+            {activeConflict && (
+              <Link
+                href="/dashboard/conflicts"
+                className="text-xs font-medium text-[#e5484d] hover:underline"
+              >
+                Resolve conflict
+              </Link>
+            )}
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-3">
             <Link
               href="/dashboard/settings"
-              className="hidden sm:flex items-center gap-2.5 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5 text-left hover:border-slate-700"
+              className="hidden sm:flex items-center gap-2.5 rounded-lg border border-white/[0.08] bg-[#19191b] px-2.5 py-1 hover:bg-[#232325] transition-colors duration-150"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-600 text-xs font-semibold text-white">
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#232325] text-xs font-medium text-[#ededed]">
                 {initials}
               </span>
-              <span className="leading-tight">
-                <span className="block text-xs font-semibold text-slate-100 max-w-[130px] truncate">
-                  {user.name}
-                </span>
-                <span className="block text-[11px] text-slate-400 max-w-[130px] truncate">
-                  {user.email}
-                </span>
+              <span className="text-xs font-medium text-[#ededed] max-w-36 truncate">
+                {user.name}
               </span>
             </Link>
 
             <Link
               href="/dashboard/settings"
-              aria-label="User profile"
-              className="sm:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300"
+              aria-label="Account settings"
+              className="sm:hidden inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#19191b] text-[#a1a1a6]"
             >
-              <UserIcon className="h-4 w-4" />
+              <UserIcon className="h-4 w-4" strokeWidth={1.5} />
             </Link>
 
             <button
               type="button"
               onClick={handleLogout}
               disabled={isLoggingOut}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/90 px-3 text-xs font-medium text-slate-300 transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-60 cursor-pointer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191b] px-3 text-xs font-medium text-[#a1a1a6] transition-colors duration-150 hover:bg-[#232325] hover:text-[#ededed] disabled:opacity-50 cursor-pointer"
             >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
               <span className="hidden sm:inline">
-                {isLoggingOut ? "Signing out..." : "Logout"}
+                {isLoggingOut ? "Signing out" : "Log out"}
               </span>
             </button>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
           {children}
         </main>
-
-        <footer className="border-t border-slate-800/60 px-6 py-3 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5">
-            <Activity className="h-3.5 w-3.5 text-blue-500" />
-            StateSync Studio Console
-          </span>
-          <span>Cross-Device State Capture &amp; Recovery</span>
-        </footer>
       </div>
     </div>
   );
@@ -313,7 +293,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
 export function AuthenticatedShell({ children }: { children: React.ReactNode }) {
   return (
     <ProtectedRoute>
-      <Suspense fallback={<div className="min-h-screen bg-[#080c14]" />}>
+      <Suspense fallback={<div className="min-h-screen bg-[#141415]" />}>
         <ShellInner>{children}</ShellInner>
       </Suspense>
     </ProtectedRoute>

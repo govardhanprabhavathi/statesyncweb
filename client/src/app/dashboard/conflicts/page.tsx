@@ -2,13 +2,15 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  GitCompareArrows,
-  GitMerge,
-} from "lucide-react";
+import { GitMerge } from "lucide-react";
 import { AuthenticatedShell } from "@/components/dashboard/AuthenticatedShell";
+import { Button } from "@/components/ui/Button";
+import {
+  EmptyPanel,
+  PageHeader,
+  StatusDot,
+  SurfaceCard,
+} from "@/components/ui/ConsolePrimitives";
 import { cn } from "@/lib/utils";
 import { workspaceService } from "@/services/workspaceService";
 import { useWorkspaceStore } from "@/store/workspaceStore";
@@ -48,10 +50,7 @@ function ConflictsContent() {
     };
   }, []);
 
-  const getChoice = (
-    conflictId: string,
-    key: string
-  ): "local" | "server" => {
+  const getChoice = (conflictId: string, key: string): "local" | "server" => {
     return fieldChoices[conflictId]?.[key] ?? "local";
   };
 
@@ -76,7 +75,10 @@ function ConflictsContent() {
     setResolvingId(conflict.id);
     try {
       let mergedState:
-        | { widgets: WidgetItem[]; uiState: ConflictRecordItem["localState"]["uiState"] }
+        | {
+            widgets: WidgetItem[];
+            uiState: ConflictRecordItem["localState"]["uiState"];
+          }
         | undefined;
 
       if (strategy === "field_merge") {
@@ -137,29 +139,18 @@ function ConflictsContent() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-white">
-          Conflict Resolution
-        </h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Compare diverging revisions side by side, preserve both versions, and
-          merge or resolve conflicting fields cleanly.
-        </p>
-      </div>
+      <PageHeader
+        title="Conflict resolution"
+        description="Compare diverging revisions side by side, preserve both versions, and merge conflicting fields"
+      />
 
       {loading ? (
-        <div className="h-48 rounded-xl border border-slate-800 bg-[#0b111d] animate-pulse" />
+        <div className="h-48 rounded-xl border border-white/[0.08] bg-[#19191b]" />
       ) : conflicts.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-800 bg-[#0b111d] p-12 text-center space-y-2">
-          <CheckCircle2 className="h-8 w-8 text-emerald-400 mx-auto" />
-          <p className="text-sm font-semibold text-white">
-            No synchronization conflicts
-          </p>
-          <p className="text-xs text-slate-400">
-            All device states are synchronized without diverging concurrent
-            edits.
-          </p>
-        </div>
+        <EmptyPanel
+          title="No synchronization conflicts"
+          description="All device revisions are aligned with zero overlapping concurrent edits"
+        />
       ) : (
         <div className="space-y-5">
           {conflicts.map((conflict) => {
@@ -171,78 +162,65 @@ function ConflictsContent() {
             const isOpen = conflict.status === "open";
 
             return (
-              <div
+              <SurfaceCard
                 key={conflict.id}
                 className={cn(
-                  "rounded-xl border bg-[#0b111d] p-5 space-y-4",
-                  isOpen ? "border-red-500/40" : "border-slate-800/80"
+                  "space-y-4",
+                  isOpen ? "border-[#e5484d]/40" : ""
                 )}
               >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3.5">
-                  <div className="flex items-center gap-2.5">
-                    {isOpen ? (
-                      <AlertTriangle className="h-5 w-5 text-red-400" />
-                    ) : (
-                      <GitCompareArrows className="h-5 w-5 text-emerald-400" />
-                    )}
-                    <div>
-                      <h2 className="text-sm font-semibold text-white">
-                        {wsName} &middot; {conflict.deviceName}
-                      </h2>
-                      <p className="text-xs text-slate-400">
-                        Base rev {conflict.baseRevision} vs Server rev{" "}
-                        {conflict.serverRevision} &middot;{" "}
-                        {new Date(conflict.createdAt).toLocaleString()}
-                      </p>
-                    </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
+                  <div className="space-y-0.5">
+                    <h2 className="text-sm font-medium text-[#ededed]">
+                      {wsName} &middot; {conflict.deviceName}
+                    </h2>
+                    <p className="text-xs text-[#85858b] tabular-nums">
+                      Base rev {conflict.baseRevision} vs server rev{" "}
+                      {conflict.serverRevision} &middot;{" "}
+                      {new Date(conflict.createdAt).toLocaleString()}
+                    </p>
                   </div>
 
-                  <span
-                    className={cn(
-                      "rounded-full px-2.5 py-0.5 text-[11px] font-medium",
+                  <StatusDot
+                    tone={isOpen ? "negative" : "positive"}
+                    label={
                       isOpen
-                        ? "bg-red-500/15 text-red-300 border border-red-500/30"
-                        : "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                    )}
-                  >
-                    {isOpen
-                      ? "Open Conflict"
-                      : `Resolved (${conflict.resolutionStrategy})`}
-                  </span>
+                        ? "Open conflict"
+                        : `Resolved (${conflict.resolutionStrategy})`
+                    }
+                  />
                 </div>
 
-                {/* Conflicting Fields */}
-                <div className="flex flex-wrap gap-2 text-xs">
-                  <span className="text-slate-400">Conflicting keys:</span>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-[#85858b]">Conflicting keys:</span>
                   {conflict.conflictingFields.map((field) => (
                     <span
                       key={field}
-                      className="rounded bg-red-500/10 border border-red-500/30 px-2 py-0.5 font-mono text-[11px] text-red-300"
+                      className="rounded bg-[#232325] px-2 py-0.5 font-mono text-xs text-[#e5484d]"
                     >
                       {field}
                     </span>
                   ))}
                 </div>
 
-                {/* Side by Side Diff */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <div className="rounded-lg border border-slate-800 bg-[#080c14] p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-blue-400">
-                        Local Device Version ({conflict.deviceName})
+                  <div className="rounded-xl border border-white/[0.08] bg-[#141415] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-[#3b82f6]">
+                        Local ({conflict.deviceName})
                       </span>
-                      <span className="text-[11px] text-slate-500">
+                      <span className="text-[#85858b] tabular-nums">
                         {conflict.localState.widgets.length} widgets &middot;{" "}
                         {conflict.localState.uiState.workflowStage}
                       </span>
                     </div>
-                    <ul className="space-y-1.5 text-xs text-slate-300">
+                    <ul className="space-y-1.5 text-xs text-[#a1a1a6]">
                       {conflict.localState.widgets.map((w) => (
                         <li
                           key={w.id}
-                          className="flex items-center justify-between rounded border border-slate-800/80 px-2.5 py-1.5"
+                          className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#19191b] px-3 py-2"
                         >
-                          <span className="truncate">
+                          <span className="truncate text-[#ededed]">
                             {w.title} ({w.type})
                           </span>
                           {isOpen && (
@@ -252,14 +230,14 @@ function ConflictsContent() {
                                 setChoice(conflict.id, `widget:${w.id}`, "local")
                               }
                               className={cn(
-                                "rounded px-2 py-0.5 text-[10px] cursor-pointer",
+                                "rounded px-2 py-0.5 text-[11px] font-medium cursor-pointer",
                                 getChoice(conflict.id, `widget:${w.id}`) ===
                                   "local"
-                                  ? "bg-blue-600 text-white"
-                                  : "bg-slate-800 text-slate-400"
+                                  ? "bg-[#3b82f6] text-white"
+                                  : "bg-[#232325] text-[#85858b]"
                               )}
                             >
-                              Pick Local
+                              Pick local
                             </button>
                           )}
                         </li>
@@ -267,23 +245,23 @@ function ConflictsContent() {
                     </ul>
                   </div>
 
-                  <div className="rounded-lg border border-slate-800 bg-[#080c14] p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-emerald-400">
-                        Server Version (rev {conflict.serverRevision})
+                  <div className="rounded-xl border border-white/[0.08] bg-[#141415] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-[#4cc38a]">
+                        Server (rev {conflict.serverRevision})
                       </span>
-                      <span className="text-[11px] text-slate-500">
+                      <span className="text-[#85858b] tabular-nums">
                         {conflict.serverState.widgets.length} widgets &middot;{" "}
                         {conflict.serverState.uiState.workflowStage}
                       </span>
                     </div>
-                    <ul className="space-y-1.5 text-xs text-slate-300">
+                    <ul className="space-y-1.5 text-xs text-[#a1a1a6]">
                       {conflict.serverState.widgets.map((w) => (
                         <li
                           key={w.id}
-                          className="flex items-center justify-between rounded border border-slate-800/80 px-2.5 py-1.5"
+                          className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#19191b] px-3 py-2"
                         >
-                          <span className="truncate">
+                          <span className="truncate text-[#ededed]">
                             {w.title} ({w.type})
                           </span>
                           {isOpen && (
@@ -297,14 +275,14 @@ function ConflictsContent() {
                                 )
                               }
                               className={cn(
-                                "rounded px-2 py-0.5 text-[10px] cursor-pointer",
+                                "rounded px-2 py-0.5 text-[11px] font-medium cursor-pointer",
                                 getChoice(conflict.id, `widget:${w.id}`) ===
                                   "server"
-                                  ? "bg-emerald-600 text-white"
-                                  : "bg-slate-800 text-slate-400"
+                                  ? "bg-[#4cc38a] text-[#141415]"
+                                  : "bg-[#232325] text-[#85858b]"
                               )}
                             >
-                              Pick Server
+                              Pick server
                             </button>
                           )}
                         </li>
@@ -314,35 +292,38 @@ function ConflictsContent() {
                 </div>
 
                 {isOpen && (
-                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-800">
-                    <button
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-white/[0.08]">
+                    <Button
                       type="button"
+                      variant="dark-secondary"
+                      size="sm"
                       disabled={resolvingId === conflict.id}
                       onClick={() => void handleResolve(conflict, "keep_local")}
-                      className="rounded-lg border border-blue-500/40 bg-blue-500/15 px-3.5 py-2 text-xs font-medium text-blue-200 hover:bg-blue-500/25 cursor-pointer"
                     >
-                      Keep Local Version
-                    </button>
-                    <button
+                      Keep local
+                    </Button>
+                    <Button
                       type="button"
+                      variant="dark-secondary"
+                      size="sm"
                       disabled={resolvingId === conflict.id}
                       onClick={() => void handleResolve(conflict, "keep_server")}
-                      className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
                     >
-                      Keep Server Version
-                    </button>
-                    <button
+                      Keep server
+                    </Button>
+                    <Button
                       type="button"
+                      variant="dark-primary"
+                      size="sm"
                       disabled={resolvingId === conflict.id}
                       onClick={() => void handleResolve(conflict, "field_merge")}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-500 cursor-pointer"
                     >
-                      <GitMerge className="h-3.5 w-3.5" />
-                      Apply Custom Field Merge
-                    </button>
+                      <GitMerge className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      Apply field merge
+                    </Button>
                   </div>
                 )}
-              </div>
+              </SurfaceCard>
             );
           })}
         </div>

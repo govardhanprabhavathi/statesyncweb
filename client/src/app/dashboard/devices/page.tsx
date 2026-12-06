@@ -1,8 +1,14 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Laptop, RefreshCw, Trash2, Wifi, WifiOff } from "lucide-react";
+import { Laptop, RefreshCw, Trash2 } from "lucide-react";
 import { AuthenticatedShell } from "@/components/dashboard/AuthenticatedShell";
+import { Button } from "@/components/ui/Button";
+import {
+  EmptyPanel,
+  PageHeader,
+  StatusDot,
+} from "@/components/ui/ConsolePrimitives";
 import { getOrCreateLocalDevice } from "@/database/db";
 import { cn } from "@/lib/utils";
 import { workspaceService } from "@/services/workspaceService";
@@ -62,33 +68,32 @@ function DevicesContent() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            Connected Devices
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Authenticated browsers and devices registered to your StateSync
-            Studio account via Socket.IO.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void loadDevices()}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 text-xs font-medium text-slate-200 hover:bg-slate-800 cursor-pointer"
-        >
-          <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
-          Refresh
-        </button>
-      </div>
+      <PageHeader
+        title="Connected devices"
+        description="Authenticated browsers and active sessions linked to your account"
+        actions={
+          <Button
+            type="button"
+            variant="dark-secondary"
+            size="sm"
+            onClick={() => void loadDevices()}
+          >
+            <RefreshCw
+              className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
+              strokeWidth={1.5}
+            />
+            Refresh
+          </Button>
+        }
+      />
 
       {loading && liveDevices.length === 0 ? (
-        <div className="h-48 rounded-xl border border-slate-800 bg-[#0b111d] animate-pulse" />
+        <div className="h-44 rounded-xl border border-white/[0.08] bg-[#19191b]" />
       ) : liveDevices.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-800 bg-[#0b111d] p-10 text-center text-sm text-slate-400">
-          No devices registered yet.
-        </div>
+        <EmptyPanel
+          title="No devices registered"
+          description="Devices register automatically when you sign in and connect to Socket.IO"
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {liveDevices.map((device: DeviceRecord) => {
@@ -103,34 +108,34 @@ function DevicesContent() {
               <div
                 key={device.id}
                 className={cn(
-                  "rounded-xl border bg-[#0b111d] p-5 flex items-start justify-between gap-4",
-                  isCurrent ? "border-blue-500/40" : "border-slate-800/80"
+                  "rounded-xl border bg-[#19191b] p-5 flex items-start justify-between gap-4",
+                  isCurrent ? "border-[#3b82f6]/50" : "border-white/[0.08]"
                 )}
               >
-                <div className="flex items-start gap-3.5 min-w-0">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-blue-400">
-                    <Laptop className="h-5 w-5" />
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#232325] text-[#a1a1a6]">
+                    <Laptop className="h-4 w-4" strokeWidth={1.5} />
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-sm font-semibold text-white">
+                      <h2 className="text-sm font-medium text-[#ededed]">
                         {device.name}
                       </h2>
                       {isCurrent && (
-                        <span className="rounded bg-blue-600/20 border border-blue-500/30 px-2 py-0.5 text-[10px] font-medium text-blue-300">
-                          This Device
+                        <span className="font-mono text-xs text-[#3b82f6]">
+                          Current
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 font-mono text-[11px] text-slate-500 truncate">
+                    <p className="font-mono text-xs text-[#85858b] truncate">
                       {device.deviceKey}
                     </p>
-                    <p className="mt-2 text-xs text-slate-400">
-                      Platform: {device.platform} &middot; Last seen:{" "}
+                    <p className="text-xs text-[#a1a1a6] tabular-nums">
+                      {device.platform} &middot;{" "}
                       {new Date(device.lastSeenAt).toLocaleString()}
                     </p>
                     {activeWsName && (
-                      <p className="mt-1 text-xs text-blue-400">
+                      <p className="text-xs text-[#a1a1a6]">
                         Active workspace: {activeWsName}
                       </p>
                     )}
@@ -138,30 +143,19 @@ function DevicesContent() {
                 </div>
 
                 <div className="flex flex-col items-end gap-2 shrink-0">
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium",
-                      device.status === "online"
-                        ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                        : "bg-slate-800 text-slate-400"
-                    )}
-                  >
-                    {device.status === "online" ? (
-                      <Wifi className="h-3 w-3" />
-                    ) : (
-                      <WifiOff className="h-3 w-3" />
-                    )}
-                    {device.status}
-                  </span>
+                  <StatusDot
+                    tone={device.status === "online" ? "positive" : "neutral"}
+                    label={device.status}
+                  />
 
                   {!isCurrent && (
                     <button
                       type="button"
                       onClick={() => void handleDelete(device.id)}
                       aria-label={`Remove ${device.name}`}
-                      className="rounded-md p-1.5 text-slate-500 hover:bg-red-500/15 hover:text-red-400 cursor-pointer"
+                      className="rounded-lg p-1.5 text-[#85858b] hover:bg-[#e5484d]/10 hover:text-[#e5484d] cursor-pointer"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                     </button>
                   )}
                 </div>

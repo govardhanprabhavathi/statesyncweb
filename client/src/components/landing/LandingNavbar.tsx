@@ -2,15 +2,15 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Menu, X, ArrowRight } from "lucide-react";
-import { useAuth } from "@/hooks/useAuth";
+import { Menu, X } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { useAuth } from "@/hooks/useAuth";
 
 const NAV_LINKS = [
   { label: "Overview", href: "#overview" },
-  { label: "How It Works", href: "#how-it-works" },
+  { label: "Workflow", href: "#how-it-works" },
   { label: "Capabilities", href: "#capabilities" },
-  { label: "Recovery Demo", href: "#recovery-demo" },
+  { label: "Recovery", href: "#recovery-demo" },
 ];
 
 export function LandingNavbar() {
@@ -18,45 +18,43 @@ export function LandingNavbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-40 border-b border-[#111827]/[0.08] bg-[#f5f7fa]/90 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6 lg:px-8">
         <BrandLogo href="/" variant="light" />
 
-        <nav className="hidden md:flex items-center gap-7" aria-label="Primary">
+        <nav className="hidden md:flex items-center gap-8" aria-label="Primary">
           {NAV_LINKS.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className="text-sm font-medium text-slate-600 transition-colors hover:text-slate-950"
+              className="text-sm font-normal text-[#4b5565] transition-colors duration-150 hover:text-[#111827]"
             >
-              {item.href ? item.label : item.label}
+              {item.label}
             </a>
           ))}
         </nav>
 
-        <div className="hidden md:flex items-center gap-3">
+        <div className="hidden md:flex items-center gap-5">
           {!isLoading && isAuthenticated ? (
             <Link
               href="/dashboard"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white shadow-sm shadow-blue-600/20 transition-colors hover:bg-blue-700"
+              className="inline-flex h-9 items-center rounded-lg bg-[#111827] px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#1f2937]"
             >
-              Open Dashboard
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              Open workspace
             </Link>
           ) : (
             <>
               <Link
                 href="/login"
-                className="inline-flex h-9 items-center rounded-lg px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950"
+                className="text-sm font-medium text-[#4b5565] transition-colors duration-150 hover:text-[#111827]"
               >
                 Sign in
               </Link>
               <Link
                 href="/register"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white shadow-sm shadow-blue-600/20 transition-colors hover:bg-blue-700"
+                className="inline-flex h-9 items-center rounded-lg bg-[#111827] px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#1f2937]"
               >
-                Get Started
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                Get started
               </Link>
             </>
           )}
@@ -67,50 +65,54 @@ export function LandingNavbar() {
           onClick={() => setMobileOpen((prev) => !prev)}
           aria-expanded={mobileOpen}
           aria-label="Toggle navigation menu"
-          className="md:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+          className="md:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#111827]/12 bg-white text-[#111827] cursor-pointer"
         >
-          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          {mobileOpen ? (
+            <X className="h-4 w-4" strokeWidth={1.5} />
+          ) : (
+            <Menu className="h-4 w-4" strokeWidth={1.5} />
+          )}
         </button>
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-3">
-          <div className="flex flex-col space-y-2">
+        <div className="md:hidden border-t border-[#111827]/[0.08] bg-white px-6 py-4 space-y-3">
+          <div className="flex flex-col gap-1">
             {NAV_LINKS.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950"
+                className="rounded-lg px-3 py-2 text-sm text-[#4b5565] hover:bg-[#eceff4] hover:text-[#111827]"
               >
                 {item.label}
               </a>
             ))}
           </div>
-          <div className="border-t border-slate-200 pt-3 flex flex-col gap-2">
+          <div className="border-t border-[#111827]/[0.08] pt-3 flex flex-col gap-2">
             {!isLoading && isAuthenticated ? (
               <Link
                 href="/dashboard"
                 onClick={() => setMobileOpen(false)}
-                className="inline-flex h-10 items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white"
+                className="inline-flex h-10 items-center justify-center rounded-lg bg-[#111827] px-4 text-sm font-medium text-white"
               >
-                Open Dashboard
+                Open workspace
               </Link>
             ) : (
               <>
                 <Link
                   href="/login"
                   onClick={() => setMobileOpen(false)}
-                  className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800"
+                  className="inline-flex h-10 items-center justify-center rounded-lg border border-[#111827]/12 bg-white px-4 text-sm font-medium text-[#111827]"
                 >
                   Sign in
                 </Link>
                 <Link
                   href="/register"
                   onClick={() => setMobileOpen(false)}
-                  className="inline-flex h-10 items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white"
+                  className="inline-flex h-10 items-center justify-center rounded-lg bg-[#111827] px-4 text-sm font-medium text-white"
                 >
-                  Get Started
+                  Get started
                 </Link>
               </>
             )}

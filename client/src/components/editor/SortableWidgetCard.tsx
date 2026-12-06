@@ -18,6 +18,16 @@ interface SortableWidgetCardProps {
   onRemove: () => void;
 }
 
+const TYPE_LABELS: Record<WidgetItem["type"], string> = {
+  text: "Text note",
+  bar: "Bar chart",
+  line: "Line chart",
+  pie: "Pie chart",
+  table: "Data table",
+  calculator: "Calculator",
+  task: "Checklist",
+};
+
 export function SortableWidgetCard({
   widget,
   isSelected,
@@ -54,12 +64,12 @@ export function SortableWidgetCard({
       style={style}
       onClick={onSelect}
       className={cn(
-        "rounded-xl border bg-[#0b111d] p-4 transition-colors flex flex-col gap-3",
+        "rounded-xl border bg-[#19191b] p-5 transition-colors duration-150 flex flex-col gap-3",
         spanClass,
-        isDragging && "opacity-60 ring-2 ring-blue-500 z-20",
+        isDragging && "opacity-60 border-[#3b82f6] z-20",
         isSelected
-          ? "border-blue-500/70 ring-1 ring-blue-500/30"
-          : "border-slate-800/80 hover:border-slate-700"
+          ? "border-[#3b82f6]"
+          : "border-white/[0.08] hover:border-white/[0.14]"
       )}
     >
       <div className="flex items-center justify-between gap-2">
@@ -70,17 +80,17 @@ export function SortableWidgetCard({
               {...attributes}
               {...listeners}
               aria-label={`Drag ${widget.title}`}
-              className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-200 cursor-grab active:cursor-grabbing"
+              className="rounded-md p-1 text-[#85858b] hover:bg-[#232325] hover:text-[#ededed] cursor-grab active:cursor-grabbing"
             >
-              <GripVertical className="h-4 w-4" />
+              <GripVertical className="h-4 w-4" strokeWidth={1.5} />
             </button>
           )}
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-white truncate">
+            <h3 className="text-sm font-medium text-[#ededed] truncate">
               {widget.title}
             </h3>
-            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
-              {widget.type} &middot; {widget.colSpan} col
+            <span className="text-xs text-[#85858b] tabular-nums">
+              {TYPE_LABELS[widget.type]} &middot; {widget.colSpan} col
             </span>
           </div>
         </div>
@@ -95,18 +105,18 @@ export function SortableWidgetCard({
               onClick={onCycleSpan}
               title="Resize width"
               aria-label={`Resize ${widget.title}`}
-              className="rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+              className="rounded-lg p-1.5 text-[#85858b] hover:bg-[#232325] hover:text-[#ededed] cursor-pointer"
             >
-              <Maximize2 className="h-3.5 w-3.5" />
+              <Maximize2 className="h-4 w-4" strokeWidth={1.5} />
             </button>
             <button
               type="button"
               onClick={onRemove}
               title="Delete widget"
               aria-label={`Delete ${widget.title}`}
-              className="rounded-md p-1.5 text-slate-400 hover:bg-red-500/15 hover:text-red-400 cursor-pointer"
+              className="rounded-lg p-1.5 text-[#85858b] hover:bg-[#e5484d]/10 hover:text-[#e5484d] cursor-pointer"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </div>
         )}

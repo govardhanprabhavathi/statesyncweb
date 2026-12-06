@@ -3,39 +3,38 @@ import { BrandLogo } from "@/components/ui/BrandLogo";
 
 export function LandingFooter() {
   return (
-    <footer className="border-t border-slate-200 bg-slate-50">
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+    <footer className="border-t border-[#111827]/[0.08] bg-[#f5f7fa]">
+      <div className="mx-auto max-w-7xl px-6 py-12 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-8">
-          <div>
-            <BrandLogo href="/" variant="light" showTagline />
-            <p className="mt-3 max-w-sm text-sm text-slate-600">
-              Your workspace. Your progress. Anywhere. Engineered with Next.js,
-              Express, MongoDB Atlas, Socket.IO, and IndexedDB.
+          <div className="space-y-2">
+            <BrandLogo href="/" variant="light" />
+            <p className="max-w-sm text-sm text-[#4b5565]">
+              Your workspace. Your progress. Anywhere.
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-6 text-sm font-medium text-slate-600">
-            <a href="#overview" className="hover:text-slate-950">
+          <div className="flex flex-wrap gap-6 text-sm text-[#4b5565]">
+            <a href="#overview" className="hover:text-[#111827]">
               Overview
             </a>
-            <a href="#how-it-works" className="hover:text-slate-950">
-              How It Works
+            <a href="#how-it-works" className="hover:text-[#111827]">
+              Workflow
             </a>
-            <a href="#capabilities" className="hover:text-slate-950">
+            <a href="#capabilities" className="hover:text-[#111827]">
               Capabilities
             </a>
-            <Link href="/login" className="hover:text-slate-950">
+            <Link href="/login" className="hover:text-[#111827]">
               Sign in
             </Link>
-            <Link href="/register" className="hover:text-slate-950">
+            <Link href="/register" className="hover:text-[#111827]">
               Register
             </Link>
           </div>
         </div>
 
-        <div className="mt-8 border-t border-slate-200 pt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-slate-500">
-          <p>&copy; 2026 StateSync Studio. Phase 1 Foundation.</p>
-          <p>Light Marketing Experience &middot; Dark Authenticated Workspace</p>
+        <div className="mt-8 border-t border-[#111827]/[0.08] pt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-[#6b7487]">
+          <p>&copy; 2026 StateSync Studio</p>
+          <p>Next.js &middot; Express &middot; MongoDB Atlas &middot; Socket.IO &middot; IndexedDB</p>
         </div>
       </div>
     </footer>

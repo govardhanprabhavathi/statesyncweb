@@ -6,33 +6,27 @@ import { useAuth } from "@/hooks/useAuth";
 
 function DashboardSkeleton() {
   return (
-    <div className="min-h-screen bg-[#080c14] text-slate-100 flex">
-      <aside className="hidden lg:flex w-64 flex-col border-r border-slate-800/80 bg-[#0b111d] p-5 space-y-6">
-        <div className="h-9 w-40 rounded-lg bg-slate-800/80 animate-pulse" />
-        <div className="space-y-2.5">
+    <div className="min-h-screen bg-[#141415] text-[#ededed] flex">
+      <aside className="hidden lg:flex w-64 flex-col border-r border-white/[0.08] bg-[#0f0f10] p-4 space-y-6">
+        <div className="h-8 w-36 rounded-lg bg-[#19191b]" />
+        <div className="space-y-2">
           {Array.from({ length: 6 }).map((_, idx) => (
-            <div
-              key={idx}
-              className="h-10 w-full rounded-lg bg-slate-800/60 animate-pulse"
-            />
+            <div key={idx} className="h-9 w-full rounded-lg bg-[#19191b]" />
           ))}
         </div>
       </aside>
       <div className="flex-1 flex flex-col">
-        <header className="h-16 border-b border-slate-800/80 bg-[#0b111d]/80 px-6 flex items-center justify-between">
-          <div className="h-9 w-64 rounded-lg bg-slate-800/70 animate-pulse" />
-          <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-lg bg-slate-800/70 animate-pulse" />
-            <div className="h-9 w-28 rounded-lg bg-slate-800/70 animate-pulse" />
-          </div>
+        <header className="h-14 border-b border-white/[0.08] bg-[#141415] px-6 flex items-center justify-between">
+          <div className="h-6 w-40 rounded-md bg-[#19191b]" />
+          <div className="h-8 w-28 rounded-lg bg-[#19191b]" />
         </header>
-        <main className="p-6 lg:p-8 space-y-6 max-w-7xl w-full mx-auto">
-          <div className="h-24 w-full rounded-xl bg-slate-900/90 border border-slate-800/80 animate-pulse" />
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        <main className="p-6 lg:p-8 space-y-6 max-w-[1440px] w-full mx-auto">
+          <div className="h-16 w-full rounded-xl bg-[#19191b] border border-white/[0.08]" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             {Array.from({ length: 4 }).map((_, idx) => (
               <div
                 key={idx}
-                className="h-32 rounded-xl bg-slate-900/90 border border-slate-800/80 animate-pulse"
+                className="h-28 rounded-xl bg-[#19191b] border border-white/[0.08]"
               />
             ))}
           </div>

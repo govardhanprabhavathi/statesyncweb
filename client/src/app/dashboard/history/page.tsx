@@ -2,8 +2,14 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { History, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { AuthenticatedShell } from "@/components/dashboard/AuthenticatedShell";
+import { Button } from "@/components/ui/Button";
+import {
+  EmptyPanel,
+  PageHeader,
+  SurfaceCard,
+} from "@/components/ui/ConsolePrimitives";
 import { cn } from "@/lib/utils";
 import { workspaceService } from "@/services/workspaceService";
 import type {
@@ -73,69 +79,63 @@ function HistoryContent() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            Version History &amp; Audit Log
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Inspect every state snapshot, revision increment, and sync
-            operation across workspaces.
-          </p>
-        </div>
-
-        <select
-          value={selectedWs}
-          onChange={(e) => handleWorkspaceFilterChange(e.target.value)}
-          aria-label="Filter by workspace"
-          className="rounded-lg border border-slate-800 bg-[#0b111d] px-3 py-2 text-xs text-white focus:border-blue-500 focus:outline-none"
-        >
-          <option value="">All Workspaces</option>
-          {workspaces.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      <PageHeader
+        title="Version history"
+        description="Auditable log of saved checkpoints, revision increments, and sync operations"
+        actions={
+          <select
+            value={selectedWs}
+            onChange={(e) => handleWorkspaceFilterChange(e.target.value)}
+            aria-label="Filter by workspace"
+            className="h-9 rounded-lg border border-white/[0.08] bg-[#19191b] px-3 text-xs text-[#ededed] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+          >
+            <option value="">All workspaces</option>
+            {workspaces.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+        }
+      />
 
       <div className="flex gap-2">
         <button
           type="button"
           onClick={() => setTab("snapshots")}
           className={cn(
-            "rounded-lg px-3.5 py-2 text-xs font-medium cursor-pointer",
+            "h-9 rounded-lg px-3.5 text-xs font-medium transition-colors duration-150 cursor-pointer tabular-nums",
             tab === "snapshots"
-              ? "bg-blue-600 text-white"
-              : "border border-slate-800 bg-[#0b111d] text-slate-400 hover:text-white"
+              ? "bg-[#232325] text-[#ededed] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+              : "border border-white/[0.08] bg-[#19191b] text-[#a1a1a6] hover:text-[#ededed]"
           )}
         >
-          State Snapshots ({snapshots.length})
+          Snapshots ({snapshots.length})
         </button>
         <button
           type="button"
           onClick={() => setTab("operations")}
           className={cn(
-            "rounded-lg px-3.5 py-2 text-xs font-medium cursor-pointer",
+            "h-9 rounded-lg px-3.5 text-xs font-medium transition-colors duration-150 cursor-pointer tabular-nums",
             tab === "operations"
-              ? "bg-blue-600 text-white"
-              : "border border-slate-800 bg-[#0b111d] text-slate-400 hover:text-white"
+              ? "bg-[#232325] text-[#ededed] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+              : "border border-white/[0.08] bg-[#19191b] text-[#a1a1a6] hover:text-[#ededed]"
           )}
         >
-          Sync Operations ({operations.length})
+          Sync operations ({operations.length})
         </button>
       </div>
 
       {loading ? (
-        <div className="h-48 rounded-xl border border-slate-800 bg-[#0b111d] animate-pulse" />
+        <div className="h-48 rounded-xl border border-white/[0.08] bg-[#19191b]" />
       ) : tab === "snapshots" ? (
         snapshots.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-800 bg-[#0b111d] p-10 text-center text-sm text-slate-400">
-            <History className="h-7 w-7 mx-auto mb-2 text-slate-500" />
-            No state snapshots recorded yet.
-          </div>
+          <EmptyPanel
+            title="No state snapshots"
+            description="Create a snapshot in any workspace editor to record a checkpoint"
+          />
         ) : (
-          <div className="space-y-2.5">
+          <SurfaceCard className="divide-y divide-white/[0.06] p-0 sm:p-0">
             {snapshots.map((snap) => {
               const wsName =
                 typeof snap.workspaceId === "object" && snap.workspaceId !== null
@@ -144,95 +144,98 @@ function HistoryContent() {
               return (
                 <div
                   key={snap.id}
-                  className="rounded-xl border border-slate-800/80 bg-[#0b111d] p-4 flex flex-wrap items-center justify-between gap-3"
+                  className="px-5 py-4 flex flex-wrap items-center justify-between gap-3"
                 >
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-semibold text-blue-400">
-                        {wsName}
-                      </span>
-                      <span className="text-sm font-medium text-white">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2.5 flex-wrap text-sm">
+                      <span className="text-xs text-[#a1a1a6]">{wsName}</span>
+                      <span className="font-medium text-[#ededed]">
                         {snap.label}
                       </span>
-                      <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-slate-300">
+                      <span className="font-mono text-xs text-[#85858b] tabular-nums">
                         rev {snap.revision}
                       </span>
-                      <span className="rounded bg-[#080c14] border border-slate-800 px-2 py-0.5 text-[10px] uppercase text-slate-400">
+                      <span className="rounded bg-[#232325] px-2 py-0.5 text-[11px] text-[#a1a1a6]">
                         {snap.snapshotType}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="text-xs text-[#85858b] tabular-nums">
                       {new Date(snap.createdAt).toLocaleString()} &middot;{" "}
                       {snap.deviceName || "Server"} &middot;{" "}
-                      {snap.statePayload?.widgets?.length ?? 0} widget(s)
+                      {snap.statePayload?.widgets?.length ?? 0} widgets
                     </p>
                   </div>
 
-                  <button
+                  <Button
                     type="button"
+                    variant="dark-secondary"
+                    size="sm"
                     onClick={() => void handleRestore(snap)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-blue-500/50 hover:text-white cursor-pointer"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Restore
-                  </button>
+                  </Button>
                 </div>
               );
             })}
-          </div>
+          </SurfaceCard>
         )
       ) : operations.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-800 bg-[#0b111d] p-10 text-center text-sm text-slate-400">
-          No sync operations recorded yet.
-        </div>
+        <EmptyPanel
+          title="No sync operations"
+          description="Synchronized edits and replays appear here"
+        />
       ) : (
-        <div className="rounded-xl border border-slate-800/80 bg-[#0b111d] overflow-x-auto">
+        <div className="rounded-xl border border-white/[0.08] bg-[#19191b] overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 bg-[#080c14] text-slate-400">
+            <thead className="border-b border-white/[0.08] bg-[#141415] text-[#85858b]">
               <tr>
-                <th className="px-4 py-3 font-semibold">Workspace</th>
-                <th className="px-4 py-3 font-semibold">Type</th>
-                <th className="px-4 py-3 font-semibold">Revisions</th>
-                <th className="px-4 py-3 font-semibold">Changed Keys</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Timestamp</th>
+                <th className="px-4 py-3 font-medium">Workspace</th>
+                <th className="px-4 py-3 font-medium">Operation</th>
+                <th className="px-4 py-3 font-medium">Revisions</th>
+                <th className="px-4 py-3 font-medium">Changed keys</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium text-right">Timestamp</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/80">
+            <tbody className="divide-y divide-white/[0.06]">
               {operations.map((op) => {
                 const wsName =
                   typeof op.workspaceId === "object" && op.workspaceId !== null
                     ? op.workspaceId.name
                     : "Workspace";
                 return (
-                  <tr key={op.id} className="hover:bg-slate-900/40">
-                    <td className="px-4 py-3 font-medium text-white">
+                  <tr
+                    key={op.id}
+                    className="hover:bg-[#232325]/60 transition-colors duration-150"
+                  >
+                    <td className="px-4 py-3 font-medium text-[#ededed]">
                       {wsName}
                     </td>
-                    <td className="px-4 py-3 font-mono text-slate-300">
+                    <td className="px-4 py-3 font-mono text-[#a1a1a6]">
                       {op.opType}
                     </td>
-                    <td className="px-4 py-3 font-mono text-blue-400">
+                    <td className="px-4 py-3 font-mono text-[#ededed] tabular-nums">
                       {op.baseRevision} &rarr; {op.resultingRevision}
                     </td>
-                    <td className="px-4 py-3 text-slate-400 max-w-[220px] truncate">
+                    <td className="px-4 py-3 text-[#85858b] max-w-56 truncate">
                       {op.changedKeys.join(", ") || "—"}
                     </td>
                     <td className="px-4 py-3">
                       <span
                         className={cn(
-                          "rounded-full px-2 py-0.5 text-[10px] font-medium",
+                          "text-xs font-medium",
                           op.status === "applied"
-                            ? "bg-emerald-500/15 text-emerald-300"
+                            ? "text-[#4cc38a]"
                             : op.status === "auto_merged"
-                              ? "bg-blue-500/15 text-blue-300"
-                              : "bg-red-500/15 text-red-300"
+                              ? "text-[#3b82f6]"
+                              : "text-[#e5484d]"
                         )}
                       >
                         {op.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-slate-500">
+                    <td className="px-4 py-3 text-right text-[#85858b] tabular-nums">
                       {new Date(op.createdAt).toLocaleString()}
                     </td>
                   </tr>

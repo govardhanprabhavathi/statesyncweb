@@ -3,17 +3,16 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  AlertCircle,
-  ArrowRight,
-  Clock,
-  HardDriveDownload,
-  RefreshCw,
-  RotateCcw,
-} from "lucide-react";
+import { RefreshCw, RotateCcw } from "lucide-react";
 import { AuthenticatedShell } from "@/components/dashboard/AuthenticatedShell";
+import { Button } from "@/components/ui/Button";
+import {
+  EmptyPanel,
+  PageHeader,
+  StatusDot,
+  SurfaceCard,
+} from "@/components/ui/ConsolePrimitives";
 import { db } from "@/database/db";
-import { cn } from "@/lib/utils";
 import { workspaceService } from "@/services/workspaceService";
 import type { RecoverableSession, StateHistoryItem } from "@/types/workspace";
 
@@ -87,132 +86,114 @@ function RecoveryContent() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            Recovery Center
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Detect interrupted sessions, inspect local IndexedDB state, and
-            restore previous workspace stages.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void loadRecoveryData()}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 text-xs font-medium text-slate-200 hover:bg-slate-800 cursor-pointer"
-        >
-          <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
-          Scan Sessions
-        </button>
-      </div>
+      <PageHeader
+        title="Recovery center"
+        description="Inspect interrupted sessions, unsaved local IndexedDB checkpoints, and restore earlier workspace stages"
+        actions={
+          <Button
+            type="button"
+            variant="dark-secondary"
+            size="sm"
+            onClick={() => void loadRecoveryData()}
+          >
+            <RefreshCw
+              className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
+              strokeWidth={1.5}
+            />
+            Scan sessions
+          </Button>
+        }
+      />
 
       {localDirtyCount > 0 && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 flex items-center gap-3 text-xs text-amber-200">
-          <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
+        <div className="rounded-xl border border-[#e5a93c]/30 bg-[#e5a93c]/10 px-4 py-3 text-xs text-[#ededed] flex items-center justify-between gap-4">
           <span>
-            Detected {localDirtyCount} workspace(s) with unsynchronized local
-            changes in IndexedDB. Open a workspace below to resume or replay.
+            {localDirtyCount} workspace(s) have unsynchronized changes stored in
+            local IndexedDB
           </span>
+          <StatusDot tone="warning" label="Pending sync" />
         </div>
       )}
 
-      {/* Recoverable Sessions */}
-      <section className="rounded-xl border border-slate-800/80 bg-[#0b111d] p-5 space-y-4">
-        <div className="flex items-center gap-2">
-          <HardDriveDownload className="h-4 w-4 text-blue-400" />
-          <h2 className="text-base font-semibold text-white">
-            Recoverable Workspace Sessions
-          </h2>
-        </div>
+      <SurfaceCard className="space-y-4">
+        <h2 className="text-base font-medium text-[#ededed]">
+          Recoverable sessions
+        </h2>
 
         {loading ? (
-          <div className="h-32 rounded-lg bg-slate-900 animate-pulse" />
+          <div className="h-32 rounded-lg bg-[#141415]" />
         ) : sessions.length === 0 ? (
-          <p className="text-xs text-slate-500 py-6 text-center">
-            No workspace sessions found.
-          </p>
+          <EmptyPanel
+            title="No workspace sessions found"
+            description="Open or create a workspace to capture recoverable state checkpoints"
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {sessions.map((session) => (
               <div
                 key={session.workspaceId}
-                className="rounded-xl border border-slate-800 bg-[#080c14] p-4 space-y-3"
+                className="rounded-xl border border-white/[0.08] bg-[#141415] p-4 space-y-3"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-semibold text-white">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-medium text-[#ededed]">
                       {session.workspaceName}
                     </h3>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Stage:{" "}
-                      <span className="capitalize text-slate-200">
-                        {session.workflowStage}
-                      </span>{" "}
+                    <p className="text-xs text-[#a1a1a6] tabular-nums">
+                      Stage: <span className="capitalize">{session.workflowStage}</span>{" "}
                       &middot; Tab: {session.activeTab} &middot; Scroll:{" "}
                       {session.scrollY}px
                     </p>
                   </div>
-                  {session.sessionMeta?.interrupted ? (
-                    <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-medium text-amber-300">
-                      Interrupted
-                    </span>
-                  ) : (
-                    <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-medium text-emerald-300">
-                      Recoverable
-                    </span>
-                  )}
+                  <StatusDot
+                    tone={session.sessionMeta?.interrupted ? "warning" : "positive"}
+                    label={
+                      session.sessionMeta?.interrupted
+                        ? "Interrupted"
+                        : "Recoverable"
+                    }
+                  />
                 </div>
 
-                <div className="flex flex-wrap gap-2 text-[11px] text-slate-400">
-                  <span className="rounded bg-slate-900 px-2 py-0.5 font-mono text-blue-400">
+                <div className="flex flex-wrap gap-3 text-xs text-[#85858b] tabular-nums">
+                  <span className="font-mono text-[#a1a1a6]">
                     rev {session.revision}
                   </span>
-                  <span className="rounded bg-slate-900 px-2 py-0.5">
-                    {session.widgetCount} widgets
-                  </span>
-                  <span className="rounded bg-slate-900 px-2 py-0.5">
-                    {session.snapshotCount} snapshots
-                  </span>
+                  <span>{session.widgetCount} widgets</span>
+                  <span>{session.snapshotCount} snapshots</span>
                   {session.unsavedInputCount > 0 && (
-                    <span className="rounded bg-blue-500/15 px-2 py-0.5 text-blue-300">
+                    <span className="text-[#3b82f6]">
                       {session.unsavedInputCount} draft input(s)
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-slate-800/80">
-                  <span className="text-[11px] text-slate-500 inline-flex items-center gap-1">
-                    <Clock className="h-3 w-3" />
+                <div className="flex items-center justify-between pt-3 border-t border-white/[0.08]">
+                  <span className="text-xs text-[#85858b] tabular-nums">
                     {new Date(session.lastOpenedAt).toLocaleString()}
                   </span>
                   <Link
                     href={`/dashboard/workspaces/${session.workspaceId}`}
-                    className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
+                    className="inline-flex h-8 items-center rounded-lg bg-[#ededed] px-3 text-xs font-medium text-[#141415] hover:bg-white transition-colors duration-150"
                   >
-                    Reconstruct Session
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    Reconstruct
                   </Link>
                 </div>
               </div>
             ))}
           </div>
         )}
-      </section>
+      </SurfaceCard>
 
-      {/* Recent Snapshots */}
-      <section className="rounded-xl border border-slate-800/80 bg-[#0b111d] p-5 space-y-4">
-        <h2 className="text-base font-semibold text-white">
-          Restore from Recent State Snapshots
+      <SurfaceCard className="space-y-4">
+        <h2 className="text-base font-medium text-[#ededed]">
+          Recent state snapshots
         </h2>
 
         {snapshots.length === 0 ? (
-          <p className="text-xs text-slate-500 py-4">
-            No snapshots created yet.
-          </p>
+          <p className="text-xs text-[#85858b]">No snapshots created yet</p>
         ) : (
-          <div className="space-y-2.5">
+          <div className="divide-y divide-white/[0.06]">
             {snapshots.map((snap) => {
               const wsName =
                 typeof snap.workspaceId === "object" && snap.workspaceId !== null
@@ -221,42 +202,43 @@ function RecoveryContent() {
               return (
                 <div
                   key={snap.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-[#080c14] p-3.5"
+                  className="py-3 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-3"
                 >
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-semibold text-blue-400">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2 flex-wrap text-sm">
+                      <span className="text-xs font-medium text-[#a1a1a6]">
                         {wsName}
                       </span>
-                      <span className="text-sm font-medium text-white">
+                      <span className="font-medium text-[#ededed]">
                         {snap.label}
                       </span>
-                      <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-slate-300">
+                      <span className="font-mono text-xs text-[#85858b] tabular-nums">
                         rev {snap.revision}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="text-xs text-[#85858b] tabular-nums">
                       {new Date(snap.createdAt).toLocaleString()} &middot;{" "}
-                      {snap.statePayload?.widgets?.length ?? 0} widgets &middot;
-                      Stage: {snap.statePayload?.uiState?.workflowStage ?? "building"}
+                      {snap.statePayload?.widgets?.length ?? 0} widgets &middot;{" "}
+                      {snap.statePayload?.uiState?.workflowStage ?? "building"}
                     </p>
                   </div>
 
-                  <button
+                  <Button
                     type="button"
+                    variant="dark-secondary"
+                    size="sm"
                     disabled={restoringId === snap.id}
                     onClick={() => void handleRestoreSnapshot(snap)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-blue-500/50 hover:text-white cursor-pointer"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    {restoringId === snap.id ? "Restoring..." : "Restore & Open"}
-                  </button>
+                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    {restoringId === snap.id ? "Restoring" : "Restore"}
+                  </Button>
                 </div>
               );
             })}
           </div>
         )}
-      </section>
+      </SurfaceCard>
     </div>
   );
 }

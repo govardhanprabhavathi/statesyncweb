@@ -2,21 +2,16 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  Activity,
-  AlertTriangle,
-  ArrowRight,
-  Clock,
-  FolderPlus,
-  HardDrive,
-  Laptop,
-  Layers,
-  RefreshCw,
-  ShieldCheck,
-} from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { AuthenticatedShell } from "@/components/dashboard/AuthenticatedShell";
-import { useAuth } from "@/hooks/useAuth";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/Button";
+import {
+  EmptyPanel,
+  PageHeader,
+  StatCard,
+  StatusDot,
+  SurfaceCard,
+} from "@/components/ui/ConsolePrimitives";
 import { authService } from "@/services/authService";
 import { workspaceService } from "@/services/workspaceService";
 import { useWorkspaceStore } from "@/store/workspaceStore";
@@ -29,7 +24,6 @@ import type {
 } from "@/types/workspace";
 
 function OverviewContent() {
-  const { user } = useAuth();
   const pendingQueueCount = useWorkspaceStore((s) => s.pendingQueueCount);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
@@ -56,7 +50,7 @@ function OverviewContent() {
       if (confRes.status === "fulfilled")
         setOpenConflicts(confRes.value.conflicts);
       if (histRes.status === "fulfilled")
-        setSnapshots(histRes.value.snapshots.slice(0, 6));
+        setSnapshots(histRes.value.snapshots.slice(0, 5));
     } finally {
       setLoading(false);
     }
@@ -79,7 +73,7 @@ function OverviewContent() {
         if (confRes.status === "fulfilled")
           setOpenConflicts(confRes.value.conflicts);
         if (histRes.status === "fulfilled")
-          setSnapshots(histRes.value.snapshots.slice(0, 6));
+          setSnapshots(histRes.value.snapshots.slice(0, 5));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -90,177 +84,124 @@ function OverviewContent() {
     };
   }, []);
 
-  const firstName = user?.name.trim().split(/\s+/)[0] || "User";
   const latestWorkspace = workspaces[0] ?? null;
   const onlineDevicesCount = devices.filter((d) => d.status === "online").length;
 
   return (
     <div className="space-y-6">
-      {/* Welcome Banner */}
-      <section className="rounded-2xl border border-slate-800/90 bg-gradient-to-r from-[#0d1526] via-[#0b1220] to-[#0b111d] p-6">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-400">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              StateSync Studio Operational
-            </div>
-            <h1 className="mt-3 text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Welcome back, {firstName}
-            </h1>
-            <p className="mt-1.5 text-sm text-slate-400 max-w-2xl">
-              Manage interactive workspaces, monitor live cross-device sessions,
-              and recover interrupted states from MongoDB Atlas and IndexedDB.
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-[#080c14]/90 p-4 min-w-[230px]">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Backend &amp; Atlas</span>
-              <button
-                type="button"
-                onClick={() => void loadOverview()}
-                className="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300 cursor-pointer"
-              >
-                <RefreshCw
-                  className={cn("h-3 w-3", loading && "animate-spin")}
-                />
-                Refresh
-              </button>
-            </div>
-            <div className="mt-2 flex items-center gap-2">
-              <span
-                className={cn(
-                  "h-2.5 w-2.5 rounded-full",
-                  health?.database.connected ? "bg-emerald-400" : "bg-amber-400"
-                )}
-              />
-              <span className="text-sm font-semibold text-white">
-                {health?.database.connected
-                  ? "MongoDB Atlas Connected"
-                  : "Checking Connection..."}
-              </span>
-            </div>
-            <p className="mt-1 text-[11px] font-mono text-slate-500">
-              Socket.IO Real-Time Ready
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Metrics Row */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-slate-800/80 bg-[#0b111d] p-5">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Workspaces</span>
-            <Layers className="h-4 w-4 text-blue-400" />
-          </div>
-          <p className="mt-3 text-2xl font-bold text-white">{workspaces.length}</p>
-          <p className="mt-1 text-xs text-slate-500">Saved in MongoDB Atlas</p>
-        </div>
-
-        <div className="rounded-xl border border-slate-800/80 bg-[#0b111d] p-5">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Connected Devices</span>
-            <Laptop className="h-4 w-4 text-emerald-400" />
-          </div>
-          <p className="mt-3 text-2xl font-bold text-white">
-            {onlineDevicesCount} / {devices.length}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">Online / registered</p>
-        </div>
-
-        <div className="rounded-xl border border-slate-800/80 bg-[#0b111d] p-5">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Offline Queue</span>
-            <HardDrive className="h-4 w-4 text-blue-400" />
-          </div>
-          <p className="mt-3 text-2xl font-bold text-white">
-            {pendingQueueCount}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">Pending IndexedDB ops</p>
-        </div>
-
-        <div className="rounded-xl border border-slate-800/80 bg-[#0b111d] p-5">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Open Conflicts</span>
-            <AlertTriangle
-              className={cn(
-                "h-4 w-4",
-                openConflicts.length > 0 ? "text-red-400" : "text-slate-500"
-              )}
+      <PageHeader
+        title="Workspace overview"
+        description="Live summary of your saved workspaces, connected devices, offline queue, and recent snapshots"
+        actions={
+          <>
+            <StatusDot
+              tone={health?.database.connected ? "positive" : "warning"}
+              label={
+                health?.database.connected
+                  ? "Atlas connected"
+                  : "Checking backend"
+              }
             />
-          </div>
-          <p className="mt-3 text-2xl font-bold text-white">
-            {openConflicts.length}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            {openConflicts.length > 0 ? "Action required" : "All states aligned"}
-          </p>
-        </div>
+            <Button
+              type="button"
+              variant="dark-secondary"
+              size="sm"
+              onClick={() => void loadOverview()}
+            >
+              <RefreshCw
+                className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
+                strokeWidth={1.5}
+              />
+              Refresh
+            </Button>
+          </>
+        }
+      />
+
+      {/* Metrics */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <StatCard
+          label="Workspaces"
+          value={workspaces.length}
+          meta="Stored in MongoDB Atlas"
+        />
+        <StatCard
+          label="Connected devices"
+          value={`${onlineDevicesCount} / ${devices.length}`}
+          meta="Online vs registered"
+        />
+        <StatCard
+          label="Offline queue"
+          value={pendingQueueCount}
+          meta="Pending IndexedDB operations"
+        />
+        <StatCard
+          label="Open conflicts"
+          value={openConflicts.length}
+          meta={
+            openConflicts.length > 0
+              ? "Requires manual review"
+              : "All revisions aligned"
+          }
+        />
       </section>
 
-      {/* Main Content */}
+      {/* Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-8 space-y-6">
-          {/* Recent Workspaces */}
-          <div className="rounded-xl border border-slate-800/80 bg-[#0b111d] p-6">
-            <div className="flex items-center justify-between gap-4 mb-4">
+          <SurfaceCard className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
               <div>
-                <h2 className="text-base font-semibold text-white">
-                  Recent Workspaces
+                <h2 className="text-base font-medium text-[#ededed]">
+                  Recent workspaces
                 </h2>
-                <p className="text-xs text-slate-400">
-                  Resume editing with full layout &amp; UI context preserved
+                <p className="text-xs text-[#85858b]">
+                  Open any workspace to restore its layout and draft inputs
                 </p>
               </div>
               <Link
                 href="/dashboard/workspaces"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
+                className="inline-flex h-8 items-center rounded-lg bg-[#ededed] px-3 text-xs font-medium text-[#141415] hover:bg-white transition-colors duration-150"
               >
-                <FolderPlus className="h-3.5 w-3.5" />
-                Manage Workspaces
+                Manage workspaces
               </Link>
             </div>
 
             {workspaces.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-800 bg-[#080c14]/70 p-8 text-center">
-                <p className="text-sm font-medium text-slate-300">
-                  No workspaces created yet
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Create your first workspace to unlock the interactive widget
-                  builder and live state capture.
-                </p>
-                <Link
-                  href="/dashboard/workspaces"
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
-                >
-                  Create Workspace
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
+              <EmptyPanel
+                title="No workspaces yet"
+                description="Create a workspace to start building dashboards and capturing session state"
+                action={
+                  <Link
+                    href="/dashboard/workspaces"
+                    className="inline-flex h-9 items-center rounded-lg bg-[#ededed] px-4 text-xs font-medium text-[#141415] hover:bg-white"
+                  >
+                    New workspace
+                  </Link>
+                }
+              />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {workspaces.slice(0, 4).map((ws) => (
                   <Link
                     key={ws.id}
                     href={`/dashboard/workspaces/${ws.id}`}
-                    className="rounded-xl border border-slate-800 bg-[#080c14] p-4 transition-colors hover:border-blue-500/50"
+                    className="rounded-xl border border-white/[0.08] bg-[#141415] p-4 space-y-3 hover:bg-[#232325] transition-colors duration-150"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-white truncate">
+                      <h3 className="text-sm font-medium text-[#ededed] truncate">
                         {ws.name}
                       </h3>
-                      <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-blue-400 shrink-0">
+                      <span className="font-mono text-xs text-[#85858b] tabular-nums shrink-0">
                         rev {ws.revision ?? ws.currentRevision}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-slate-400 truncate">
+                    <p className="text-xs text-[#a1a1a6] truncate">
                       {ws.description || `${ws.template} template`}
                     </p>
-                    <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500">
+                    <div className="flex items-center justify-between text-xs text-[#85858b] tabular-nums">
                       <span>{ws.widgetCount} widgets</span>
-                      <span className="capitalize text-slate-300">
+                      <span className="capitalize">
                         {ws.workflowStage ?? "building"}
                       </span>
                     </div>
@@ -268,154 +209,141 @@ function OverviewContent() {
                 ))}
               </div>
             )}
-          </div>
+          </SurfaceCard>
 
-          {/* Last Active Session */}
-          <div className="rounded-xl border border-slate-800/80 bg-[#0b111d] p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2.5">
-                <Clock className="h-4 w-4 text-blue-400" />
-                <h2 className="text-base font-semibold text-white">
-                  Last Active Session
-                </h2>
-              </div>
+          <SurfaceCard className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="text-base font-medium text-[#ededed]">
+                Last active session
+              </h2>
               {latestWorkspace && (
                 <Link
                   href={`/dashboard/workspaces/${latestWorkspace.id}`}
-                  className="text-xs font-medium text-blue-400 hover:text-blue-300 inline-flex items-center gap-1"
+                  className="text-xs font-medium text-[#3b82f6] hover:underline"
                 >
-                  Resume Session
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  Resume session
                 </Link>
               )}
             </div>
 
             {!latestWorkspace ? (
-              <p className="text-xs text-slate-500 py-4">
-                No active session recorded yet.
+              <p className="text-xs text-[#85858b] py-2">
+                No active session recorded yet
               </p>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="rounded-lg border border-slate-800 bg-[#080c14] p-3">
-                  <span className="text-slate-500">Workspace</span>
-                  <p className="mt-1 font-semibold text-white truncate">
+              <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="rounded-lg border border-white/[0.08] bg-[#141415] p-3">
+                  <dt className="text-[#85858b]">Workspace</dt>
+                  <dd className="mt-1 font-medium text-[#ededed] truncate">
                     {latestWorkspace.name}
-                  </p>
+                  </dd>
                 </div>
-                <div className="rounded-lg border border-slate-800 bg-[#080c14] p-3">
-                  <span className="text-slate-500">Revision</span>
-                  <p className="mt-1 font-mono font-semibold text-blue-400">
+                <div className="rounded-lg border border-white/[0.08] bg-[#141415] p-3">
+                  <dt className="text-[#85858b]">Revision</dt>
+                  <dd className="mt-1 font-mono font-medium text-[#ededed] tabular-nums">
                     rev {latestWorkspace.revision ?? latestWorkspace.currentRevision}
-                  </p>
+                  </dd>
                 </div>
-                <div className="rounded-lg border border-slate-800 bg-[#080c14] p-3">
-                  <span className="text-slate-500">Workflow Stage</span>
-                  <p className="mt-1 font-semibold capitalize text-white">
+                <div className="rounded-lg border border-white/[0.08] bg-[#141415] p-3">
+                  <dt className="text-[#85858b]">Stage</dt>
+                  <dd className="mt-1 font-medium capitalize text-[#ededed]">
                     {latestWorkspace.workflowStage ?? "building"}
-                  </p>
+                  </dd>
                 </div>
-                <div className="rounded-lg border border-slate-800 bg-[#080c14] p-3">
-                  <span className="text-slate-500">Last Device</span>
-                  <p className="mt-1 font-semibold text-white truncate">
+                <div className="rounded-lg border border-white/[0.08] bg-[#141415] p-3">
+                  <dt className="text-[#85858b]">Last device</dt>
+                  <dd className="mt-1 font-medium text-[#ededed] truncate">
                     {latestWorkspace.sessionMeta?.lastDeviceName ?? "Current"}
-                  </p>
+                  </dd>
                 </div>
-              </div>
+              </dl>
             )}
-          </div>
+          </SurfaceCard>
         </div>
 
-        {/* Right Column */}
         <div className="lg:col-span-4 space-y-6">
-          <div className="rounded-xl border border-slate-800/80 bg-[#0b111d] p-5 space-y-3">
+          <SurfaceCard className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-white">
-                Connected Devices
+              <h2 className="text-sm font-medium text-[#ededed]">
+                Connected devices
               </h2>
               <Link
                 href="/dashboard/devices"
-                className="text-xs text-blue-400 hover:text-blue-300"
+                className="text-xs text-[#a1a1a6] hover:text-[#ededed]"
               >
                 View all
               </Link>
             </div>
 
             {devices.length === 0 ? (
-              <p className="text-xs text-slate-500 py-3">
-                Registering current browser session...
+              <p className="text-xs text-[#85858b]">
+                No devices registered yet
               </p>
             ) : (
-              <ul className="space-y-2">
+              <ul className="divide-y divide-white/[0.06]">
                 {devices.slice(0, 4).map((dev) => (
                   <li
                     key={dev.id}
-                    className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#080c14] px-3 py-2 text-xs"
+                    className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-xs"
                   >
                     <div className="min-w-0">
-                      <p className="font-medium text-slate-200 truncate">
+                      <p className="font-medium text-[#ededed] truncate">
                         {dev.name}
                       </p>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-[#85858b] tabular-nums">
                         {new Date(dev.lastSeenAt).toLocaleTimeString()}
                       </p>
                     </div>
-                    <span
-                      className={cn(
-                        "rounded-full px-2 py-0.5 text-[10px] font-medium",
-                        dev.status === "online"
-                          ? "bg-emerald-500/15 text-emerald-400"
-                          : "bg-slate-800 text-slate-400"
-                      )}
-                    >
-                      {dev.status}
-                    </span>
+                    <StatusDot
+                      tone={dev.status === "online" ? "positive" : "neutral"}
+                      label={dev.status}
+                    />
                   </li>
                 ))}
               </ul>
             )}
-          </div>
+          </SurfaceCard>
 
-          <div className="rounded-xl border border-slate-800/80 bg-[#0b111d] p-5 space-y-3">
+          <SurfaceCard className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                <Activity className="h-4 w-4 text-blue-400" />
-                Recent Snapshots
+              <h2 className="text-sm font-medium text-[#ededed]">
+                Recent snapshots
               </h2>
               <Link
                 href="/dashboard/history"
-                className="text-xs text-blue-400 hover:text-blue-300"
+                className="text-xs text-[#a1a1a6] hover:text-[#ededed]"
               >
                 Timeline
               </Link>
             </div>
 
             {snapshots.length === 0 ? (
-              <p className="text-xs text-slate-500 py-3">
-                No snapshots recorded yet.
+              <p className="text-xs text-[#85858b]">
+                No snapshots recorded yet
               </p>
             ) : (
-              <ul className="space-y-2">
+              <ul className="divide-y divide-white/[0.06]">
                 {snapshots.map((snap) => (
                   <li
                     key={snap.id}
-                    className="rounded-lg border border-slate-800 bg-[#080c14] px-3 py-2 text-xs"
+                    className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3 text-xs"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-slate-200 truncate">
+                    <div className="min-w-0">
+                      <p className="font-medium text-[#ededed] truncate">
                         {snap.label}
-                      </span>
-                      <span className="font-mono text-[10px] text-blue-400 shrink-0">
-                        rev {snap.revision}
-                      </span>
+                      </p>
+                      <p className="text-[#85858b] tabular-nums">
+                        {new Date(snap.createdAt).toLocaleString()}
+                      </p>
                     </div>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
-                      {new Date(snap.createdAt).toLocaleString()}
-                    </p>
+                    <span className="font-mono text-[#85858b] tabular-nums shrink-0">
+                      rev {snap.revision}
+                    </span>
                   </li>
                 ))}
               </ul>
             )}
-          </div>
+          </SurfaceCard>
         </div>
       </div>
     </div>

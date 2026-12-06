@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, ArrowLeft, Check, ShieldCheck } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check } from "lucide-react";
 import { z } from "zod";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { Button } from "@/components/ui/Button";
@@ -66,10 +66,10 @@ export default function RegisterPage() {
   const passwordValue = useWatch({ control, name: "password", defaultValue: "" });
 
   const passwordChecks = [
-    { label: "At least 8 characters", met: passwordValue.length >= 8 },
-    { label: "One uppercase letter", met: /[A-Z]/.test(passwordValue) },
-    { label: "One lowercase letter", met: /[a-z]/.test(passwordValue) },
-    { label: "One number", met: /[0-9]/.test(passwordValue) },
+    { label: "8+ characters", met: passwordValue.length >= 8 },
+    { label: "Uppercase letter", met: /[A-Z]/.test(passwordValue) },
+    { label: "Lowercase letter", met: /[a-z]/.test(passwordValue) },
+    { label: "Number", met: /[0-9]/.test(passwordValue) },
   ];
 
   useEffect(() => {
@@ -108,36 +108,35 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-between px-4 py-8 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#f5f7fa] text-[#111827] flex flex-col justify-between px-6 py-8">
       <div className="mx-auto w-full max-w-md">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-950"
+          className="inline-flex items-center gap-2 text-sm text-[#4b5565] hover:text-[#111827]"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           Back to home
         </Link>
       </div>
 
       <div className="mx-auto w-full max-w-md my-8">
-        <div className="rounded-2xl border border-slate-200 bg-white p-7 sm:p-8 shadow-sm">
+        <div className="rounded-2xl border border-[#111827]/[0.09] bg-white p-8 shadow-[0_8px_24px_rgba(17,24,39,0.06)]">
           <div className="mb-6">
             <BrandLogo href="/" variant="light" />
-            <h1 className="mt-6 text-2xl font-bold tracking-tight text-slate-950">
+            <h1 className="mt-6 text-2xl font-medium tracking-[-0.02em] text-[#111827]">
               Create your account
             </h1>
-            <p className="mt-1.5 text-sm text-slate-600">
-              Start building resilient, cross-device workspaces in StateSync
-              Studio.
+            <p className="mt-1.5 text-sm text-[#4b5565]">
+              Set up your cross-device workspace in StateSync Studio
             </p>
           </div>
 
           {serverError && (
             <div
               role="alert"
-              className="mb-5 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700"
+              className="mb-5 flex items-start gap-2.5 rounded-lg border border-[#dc2626]/20 bg-[#dc2626]/5 px-3.5 py-3 text-sm text-[#dc2626]"
             >
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
               <span>{serverError}</span>
             </div>
           )}
@@ -166,7 +165,7 @@ export default function RegisterPage() {
                 label="Password"
                 type="password"
                 autoComplete="new-password"
-                placeholder="Create a strong password"
+                placeholder="Create a password"
                 allowPasswordToggle
                 error={errors.password?.message}
                 {...register("password")}
@@ -180,14 +179,15 @@ export default function RegisterPage() {
                     key={rule.label}
                     className={cn(
                       "flex items-center gap-1.5 text-xs",
-                      rule.met ? "text-emerald-700 font-medium" : "text-slate-500"
+                      rule.met ? "text-[#16a34a] font-medium" : "text-[#6b7487]"
                     )}
                   >
                     <Check
                       className={cn(
                         "h-3.5 w-3.5 shrink-0",
-                        rule.met ? "text-emerald-600" : "text-slate-300"
+                        rule.met ? "text-[#16a34a]" : "text-[#cbd5e1]"
                       )}
+                      strokeWidth={1.5}
                       aria-hidden="true"
                     />
                     {rule.label}
@@ -213,29 +213,24 @@ export default function RegisterPage() {
               className="w-full mt-2"
               isLoading={isSubmitting}
             >
-              {isSubmitting ? "Creating account..." : "Create Account"}
+              {isSubmitting ? "Creating account" : "Create account"}
             </Button>
           </form>
 
-          <div className="mt-6 border-t border-slate-200 pt-5 text-center text-sm text-slate-600">
+          <div className="mt-6 border-t border-[#111827]/[0.08] pt-5 text-center text-sm text-[#4b5565]">
             Already have an account?{" "}
             <Link
               href="/login"
-              className="font-semibold text-blue-600 hover:text-blue-700"
+              className="font-medium text-[#2563eb] hover:text-[#1d4ed8]"
             >
               Sign in
             </Link>
           </div>
         </div>
-
-        <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-slate-500">
-          <ShieldCheck className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
-          Passwords are hashed with bcrypt before storage
-        </p>
       </div>
 
-      <div className="mx-auto w-full max-w-md text-center text-xs text-slate-500">
-        StateSync Studio &middot; Your workspace. Your progress. Anywhere.
+      <div className="mx-auto w-full max-w-md text-center text-xs text-[#6b7487]">
+        StateSync Studio &middot; Bcrypt password storage
       </div>
     </div>
   );

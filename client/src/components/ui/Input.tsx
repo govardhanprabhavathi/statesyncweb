@@ -10,6 +10,7 @@ export interface InputProps
   error?: string;
   hint?: string;
   allowPasswordToggle?: boolean;
+  surface?: "light" | "dark";
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
@@ -21,6 +22,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       hint,
       type = "text",
       allowPasswordToggle = false,
+      surface = "light",
       className,
       ...props
     },
@@ -35,11 +37,16 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           : "password"
         : type;
 
+    const isDark = surface === "dark";
+
     return (
       <div className="space-y-1.5">
         <label
           htmlFor={inputId}
-          className="block text-sm font-medium text-slate-800"
+          className={cn(
+            "block text-[13px] font-medium",
+            isDark ? "text-[#a1a1a6]" : "text-[#111827]"
+          )}
         >
           {label}
         </label>
@@ -57,11 +64,12 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
                   : undefined
             }
             className={cn(
-              "w-full rounded-lg border bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-600/20",
-              error
-                ? "border-red-500 focus:border-red-500 focus:ring-red-500/20"
-                : "border-slate-300 focus:border-blue-600",
-              allowPasswordToggle && type === "password" ? "pr-11" : "",
+              "h-10 w-full rounded-lg border px-3 text-sm transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]",
+              isDark
+                ? "border-white/[0.08] bg-[#232325] text-[#ededed] placeholder:text-[#85858b]"
+                : "border-[#111827]/15 bg-white text-[#111827] placeholder:text-[#6b7487]",
+              error ? "border-[#e5484d]" : "",
+              allowPasswordToggle && type === "password" ? "pr-10" : "",
               className
             )}
             {...props}
@@ -71,22 +79,33 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-slate-800 focus:outline-none focus-visible:text-blue-600 cursor-pointer"
+              className={cn(
+                "absolute inset-y-0 right-0 flex items-center px-3 focus:outline-none cursor-pointer",
+                isDark
+                  ? "text-[#85858b] hover:text-[#ededed]"
+                  : "text-[#6b7487] hover:text-[#111827]"
+              )}
             >
               {showPassword ? (
-                <EyeOff className="h-4 w-4" aria-hidden="true" />
+                <EyeOff className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
               ) : (
-                <Eye className="h-4 w-4" aria-hidden="true" />
+                <Eye className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
               )}
             </button>
           )}
         </div>
         {error ? (
-          <p id={`${inputId}-error`} className="text-xs font-medium text-red-600">
+          <p id={`${inputId}-error`} className="text-xs font-normal text-[#dc2626]">
             {error}
           </p>
         ) : hint ? (
-          <p id={`${inputId}-hint`} className="text-xs text-slate-500">
+          <p
+            id={`${inputId}-hint`}
+            className={cn(
+              "text-xs",
+              isDark ? "text-[#85858b]" : "text-[#6b7487]"
+            )}
+          >
             {hint}
           </p>
         ) : null}
