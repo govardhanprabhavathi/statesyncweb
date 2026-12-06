@@ -1,0 +1,578 @@
+import { create } from "zustand";
+import type {
+  ConflictRecordItem,
+  DeviceRecord,
+  EditorTab,
+  SyncStatus,
+  WidgetItem,
+  WidgetType,
+  WorkflowStage,
+  WorkspaceUiState,
+} from "@/types/workspace";
+
+interface HistorySnapshot {
+  widgets: WidgetItem[];
+  uiState: WorkspaceUiState;
+}
+
+const MAX_UNDO_HISTORY = 40;
+
+const DEFAULT_UI_STATE: WorkspaceUiState = {
+  activeTab: "canvas",
+  selectedWidgetId: null,
+  scrollY: 0,
+  openPanels: {
+    palette: true,
+    inspector: true,
+    activity: false,
+  },
+  workflowStage: "building",
+  unsavedInputs: {},
+};
+
+export function createDefaultWidget(type: WidgetType, order: number): WidgetItem {
+  const id = `w-${type}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const updatedAt = new Date().toISOString();
+
+  switch (type) {
+    case "text":
+      return {
+        id,
+        type,
+        title: "Workspace Note",
+        colSpan: 1,
+        height: "sm",
+        order,
+        updatedAt,
+        config: {
+          content: "Capture key observations, decisions, or handoff notes here.",
+        },
+      };
+    case "bar":
+      return {
+        id,
+        type,
+        title: "Bar Chart",
+        colSpan: 2,
+        height: "md",
+        order,
+        updatedAt,
+        config: {
+          xKey: "label",
+          seriesKey: "value",
+          secondaryKey: "goal",
+          color: "#3b82f6",
+          secondaryColor: "#10b981",
+          data: [
+            { label: "Q1", value: 40, goal: 35 },
+            { label: "Q2", value: 55, goal: 45 },
+            { label: "Q3", value: 62, goal: 52 },
+            { label: "Q4", value: 78, goal: 65 },
+          ],
+        },
+      };
+    case "line":
+      return {
+        id,
+        type,
+        title: "Line Trend",
+        colSpan: 2,
+        height: "md",
+        order,
+        updatedAt,
+        config: {
+          xKey: "label",
+          seriesKey: "value",
+          color: "#3b82f6",
+          smooth: true,
+          data: [
+            { label: "Mon", value: 24 },
+            { label: "Tue", value: 36 },
+            { label: "Wed", value: 31 },
+            { label: "Thu", value: 49 },
+            { label: "Fri", value: 58 },
+          ],
+        },
+      };
+    case "pie":
+      return {
+        id,
+        type,
+        title: "Distribution Breakdown",
+        colSpan: 1,
+        height: "md",
+        order,
+        updatedAt,
+        config: {
+          donut: true,
+          data: [
+            { name: "Active", value: 54, color: "#3b82f6" },
+            { name: "Queued", value: 28, color: "#f59e0b" },
+            { name: "Archived", value: 18, color: "#64748b" },
+          ],
+        },
+      };
+    case "table":
+      return {
+        id,
+        type,
+        title: "Operations Table",
+        colSpan: 2,
+        height: "md",
+        order,
+        updatedAt,
+        config: {
+          columns: ["Item", "Owner", "Status"],
+          rows: [
+            ["Sync Engine", "Platform", "Active"],
+            ["IndexedDB Cache", "Client", "Verified"],
+            ["Recovery Snapshot", "Atlas", "Ready"],
+          ],
+        },
+      };
+    case "calculator":
+      return {
+        id,
+        type,
+        title: "Quick Calculator",
+        colSpan: 1,
+        height: "sm",
+        order,
+        updatedAt,
+        config: {
+          expression: "2500 * 1.18",
+          result: "2950",
+          history: ["2500 * 1.18 = 2950"],
+        },
+      };
+    case "task":
+      return {
+        id,
+        type,
+        title: "Workflow Checklist",
+        colSpan: 1,
+        height: "md",
+        order,
+        updatedAt,
+        config: {
+          tasks: [
+            { id: `t-${Date.now()}-1`, text: "Configure widget metrics", done: false },
+            { id: `t-${Date.now()}-2`, text: "Verify cross-device sync", done: false },
+          ],
+        },
+      };
+  }
+}
+
+interface WorkspaceStoreState {
+  workspaceId: string | null;
+  ownerId: string | null;
+  workspaceName: string;
+  revision: number;
+  widgets: WidgetItem[];
+  uiState: WorkspaceUiState;
+  past: HistorySnapshot[];
+  future: HistorySnapshot[];
+  dirty: boolean;
+  localMutationSeq: number;
+  pendingChangedKeys: string[];
+  syncStatus: SyncStatus;
+  isOnline: boolean;
+  pendingQueueCount: number;
+  lastSyncedAt: string | null;
+  recoveredFromLocal: boolean;
+  activeConflict: ConflictRecordItem | null;
+  devices: DeviceRecord[];
+
+  loadWorkspace: (params: {
+    workspaceId: string;
+    ownerId: string;
+    workspaceName: string;
+    revision: number;
+    widgets: WidgetItem[];
+    uiState: WorkspaceUiState;
+    recoveredFromLocal?: boolean;
+    activeConflict?: ConflictRecordItem | null;
+  }) => void;
+  addWidget: (type: WidgetType) => void;
+  updateWidget: (
+    widgetId: string,
+    patch: Partial<Pick<WidgetItem, "title" | "colSpan" | "height" | "config">>
+  ) => void;
+  removeWidget: (widgetId: string) => void;
+  reorderWidgets: (activeId: string, overId: string) => void;
+  setActiveTab: (tab: EditorTab) => void;
+  selectWidget: (widgetId: string | null) => void;
+  setScrollY: (scrollY: number) => void;
+  togglePanel: (panel: keyof WorkspaceUiState["openPanels"]) => void;
+  setWorkflowStage: (stage: WorkflowStage) => void;
+  setUnsavedInput: (key: string, value: unknown) => void;
+  undo: () => void;
+  redo: () => void;
+  markSynced: (revision: number) => void;
+  applyRemoteState: (params: {
+    revision: number;
+    widgets: WidgetItem[];
+    uiState: WorkspaceUiState;
+  }) => void;
+  setSyncStatus: (status: SyncStatus) => void;
+  setOnline: (online: boolean) => void;
+  setPendingQueueCount: (count: number) => void;
+  setActiveConflict: (conflict: ConflictRecordItem | null) => void;
+  setDevices: (devices: DeviceRecord[]) => void;
+  clearChangedKeys: () => void;
+  reset: () => void;
+}
+
+function appendChangedKeys(existing: string[], additions: string[]): string[] {
+  const set = new Set(existing);
+  for (const key of additions) set.add(key);
+  return Array.from(set);
+}
+
+function pushUndo(state: WorkspaceStoreState): HistorySnapshot[] {
+  const entry: HistorySnapshot = {
+    widgets: structuredClone(state.widgets),
+    uiState: structuredClone(state.uiState),
+  };
+  return [...state.past.slice(-(MAX_UNDO_HISTORY - 1)), entry];
+}
+
+export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
+  workspaceId: null,
+  ownerId: null,
+  workspaceName: "",
+  revision: 1,
+  widgets: [],
+  uiState: DEFAULT_UI_STATE,
+  past: [],
+  future: [],
+  dirty: false,
+  localMutationSeq: 0,
+  pendingChangedKeys: [],
+  syncStatus: "synced",
+  isOnline: typeof navigator !== "undefined" ? navigator.onLine : true,
+  pendingQueueCount: 0,
+  lastSyncedAt: null,
+  recoveredFromLocal: false,
+  activeConflict: null,
+  devices: [],
+
+  loadWorkspace: ({
+    workspaceId,
+    ownerId,
+    workspaceName,
+    revision,
+    widgets,
+    uiState,
+    recoveredFromLocal = false,
+    activeConflict = null,
+  }) =>
+    set({
+      workspaceId,
+      ownerId,
+      workspaceName,
+      revision,
+      widgets: [...widgets].sort((a, b) => a.order - b.order),
+      uiState: {
+        ...DEFAULT_UI_STATE,
+        ...uiState,
+        openPanels: {
+          ...DEFAULT_UI_STATE.openPanels,
+          ...(uiState?.openPanels ?? {}),
+        },
+        unsavedInputs: { ...(uiState?.unsavedInputs ?? {}) },
+      },
+      past: [],
+      future: [],
+      dirty: recoveredFromLocal,
+      pendingChangedKeys: [],
+      recoveredFromLocal,
+      activeConflict,
+      syncStatus: activeConflict
+        ? "conflict"
+        : recoveredFromLocal
+          ? "queued"
+          : "synced",
+    }),
+
+  addWidget: (type) =>
+    set((state) => {
+      const nextWidget = createDefaultWidget(type, state.widgets.length);
+      return {
+        past: pushUndo(state),
+        future: [],
+        widgets: [...state.widgets, nextWidget],
+        uiState: {
+          ...state.uiState,
+          selectedWidgetId: nextWidget.id,
+        },
+        dirty: true,
+        localMutationSeq: state.localMutationSeq + 1,
+        pendingChangedKeys: appendChangedKeys(state.pendingChangedKeys, [
+          `widget:${nextWidget.id}`,
+          "ui.selectedWidgetId",
+        ]),
+        syncStatus: state.isOnline ? "capturing" : "offline",
+      };
+    }),
+
+  updateWidget: (widgetId, patch) =>
+    set((state) => {
+      const now = new Date().toISOString();
+      const nextWidgets = state.widgets.map((w) =>
+        w.id === widgetId
+          ? {
+              ...w,
+              ...patch,
+              config: patch.config ? { ...w.config, ...patch.config } : w.config,
+              updatedAt: now,
+            }
+          : w
+      );
+      return {
+        past: pushUndo(state),
+        future: [],
+        widgets: nextWidgets,
+        dirty: true,
+        localMutationSeq: state.localMutationSeq + 1,
+        pendingChangedKeys: appendChangedKeys(state.pendingChangedKeys, [
+          `widget:${widgetId}`,
+        ]),
+        syncStatus: state.isOnline ? "capturing" : "offline",
+      };
+    }),
+
+  removeWidget: (widgetId) =>
+    set((state) => {
+      const filtered = state.widgets
+        .filter((w) => w.id !== widgetId)
+        .map((w, idx) => ({ ...w, order: idx }));
+      const nextSelected =
+        state.uiState.selectedWidgetId === widgetId
+          ? filtered[0]?.id ?? null
+          : state.uiState.selectedWidgetId;
+
+      return {
+        past: pushUndo(state),
+        future: [],
+        widgets: filtered,
+        uiState: {
+          ...state.uiState,
+          selectedWidgetId: nextSelected,
+        },
+        dirty: true,
+        localMutationSeq: state.localMutationSeq + 1,
+        pendingChangedKeys: appendChangedKeys(state.pendingChangedKeys, [
+          `widget:${widgetId}`,
+          "widgets.order",
+        ]),
+        syncStatus: state.isOnline ? "capturing" : "offline",
+      };
+    }),
+
+  reorderWidgets: (activeId, overId) =>
+    set((state) => {
+      if (activeId === overId) return state;
+      const oldIndex = state.widgets.findIndex((w) => w.id === activeId);
+      const newIndex = state.widgets.findIndex((w) => w.id === overId);
+      if (oldIndex === -1 || newIndex === -1) return state;
+
+      const reordered = [...state.widgets];
+      const [moved] = reordered.splice(oldIndex, 1);
+      reordered.splice(newIndex, 0, moved);
+      const normalized = reordered.map((w, idx) => ({ ...w, order: idx }));
+
+      return {
+        past: pushUndo(state),
+        future: [],
+        widgets: normalized,
+        dirty: true,
+        localMutationSeq: state.localMutationSeq + 1,
+        pendingChangedKeys: appendChangedKeys(state.pendingChangedKeys, [
+          "widgets.order",
+        ]),
+        syncStatus: state.isOnline ? "capturing" : "offline",
+      };
+    }),
+
+  setActiveTab: (activeTab) =>
+    set((state) => ({
+      uiState: { ...state.uiState, activeTab },
+      dirty: true,
+      localMutationSeq: state.localMutationSeq + 1,
+      pendingChangedKeys: appendChangedKeys(state.pendingChangedKeys, [
+        "ui.activeTab",
+      ]),
+    })),
+
+  selectWidget: (selectedWidgetId) =>
+    set((state) => ({
+      uiState: { ...state.uiState, selectedWidgetId },
+      dirty: true,
+      localMutationSeq: state.localMutationSeq + 1,
+      pendingChangedKeys: appendChangedKeys(state.pendingChangedKeys, [
+        "ui.selectedWidgetId",
+      ]),
+    })),
+
+  setScrollY: (scrollY) =>
+    set((state) => ({
+      uiState: { ...state.uiState, scrollY: Math.max(0, Math.round(scrollY)) },
+      dirty: true,
+      localMutationSeq: state.localMutationSeq + 1,
+      pendingChangedKeys: appendChangedKeys(state.pendingChangedKeys, [
+        "ui.scrollY",
+      ]),
+    })),
+
+  togglePanel: (panel) =>
+    set((state) => ({
+      uiState: {
+        ...state.uiState,
+        openPanels: {
+          ...state.uiState.openPanels,
+          [panel]: !state.uiState.openPanels[panel],
+        },
+      },
+      dirty: true,
+      localMutationSeq: state.localMutationSeq + 1,
+      pendingChangedKeys: appendChangedKeys(state.pendingChangedKeys, [
+        "ui.openPanels",
+      ]),
+    })),
+
+  setWorkflowStage: (workflowStage) =>
+    set((state) => ({
+      past: pushUndo(state),
+      future: [],
+      uiState: { ...state.uiState, workflowStage },
+      dirty: true,
+      localMutationSeq: state.localMutationSeq + 1,
+      pendingChangedKeys: appendChangedKeys(state.pendingChangedKeys, [
+        "ui.workflowStage",
+      ]),
+    })),
+
+  setUnsavedInput: (key, value) =>
+    set((state) => ({
+      uiState: {
+        ...state.uiState,
+        unsavedInputs: {
+          ...state.uiState.unsavedInputs,
+          [key]: value,
+        },
+      },
+      dirty: true,
+      localMutationSeq: state.localMutationSeq + 1,
+      pendingChangedKeys: appendChangedKeys(state.pendingChangedKeys, [
+        `ui.unsavedInputs.${key}`,
+      ]),
+    })),
+
+  undo: () =>
+    set((state) => {
+      if (state.past.length === 0) return state;
+      const previous = state.past[state.past.length - 1];
+      const nextPast = state.past.slice(0, -1);
+      const currentSnapshot: HistorySnapshot = {
+        widgets: structuredClone(state.widgets),
+        uiState: structuredClone(state.uiState),
+      };
+      return {
+        past: nextPast,
+        future: [currentSnapshot, ...state.future].slice(0, MAX_UNDO_HISTORY),
+        widgets: previous.widgets,
+        uiState: previous.uiState,
+        dirty: true,
+        localMutationSeq: state.localMutationSeq + 1,
+        pendingChangedKeys: appendChangedKeys(state.pendingChangedKeys, [
+          "widgets.order",
+        ]),
+      };
+    }),
+
+  redo: () =>
+    set((state) => {
+      if (state.future.length === 0) return state;
+      const [nextSnapshot, ...restFuture] = state.future;
+      return {
+        past: pushUndo(state),
+        future: restFuture,
+        widgets: nextSnapshot.widgets,
+        uiState: nextSnapshot.uiState,
+        dirty: true,
+        localMutationSeq: state.localMutationSeq + 1,
+        pendingChangedKeys: appendChangedKeys(state.pendingChangedKeys, [
+          "widgets.order",
+        ]),
+      };
+    }),
+
+  markSynced: (revision) =>
+    set({
+      revision,
+      dirty: false,
+      recoveredFromLocal: false,
+      pendingChangedKeys: [],
+      syncStatus: "synced",
+      lastSyncedAt: new Date().toISOString(),
+    }),
+
+  applyRemoteState: ({ revision, widgets, uiState }) =>
+    set((state) => ({
+      revision,
+      widgets: [...widgets].sort((a, b) => a.order - b.order),
+      uiState: {
+        ...state.uiState,
+        ...uiState,
+        openPanels: {
+          ...state.uiState.openPanels,
+          ...(uiState?.openPanels ?? {}),
+        },
+        unsavedInputs: { ...(uiState?.unsavedInputs ?? {}) },
+      },
+      dirty: false,
+      pendingChangedKeys: [],
+      syncStatus: "synced",
+      activeConflict: null,
+      lastSyncedAt: new Date().toISOString(),
+    })),
+
+  setSyncStatus: (syncStatus) => set({ syncStatus }),
+  setOnline: (isOnline) =>
+    set((state) => ({
+      isOnline,
+      syncStatus: !isOnline
+        ? "offline"
+        : state.pendingQueueCount > 0
+          ? "queued"
+          : state.activeConflict
+            ? "conflict"
+            : "synced",
+    })),
+  setPendingQueueCount: (pendingQueueCount) => set({ pendingQueueCount }),
+  setActiveConflict: (activeConflict) =>
+    set((state) => ({
+      activeConflict,
+      syncStatus: activeConflict ? "conflict" : state.isOnline ? "synced" : "offline",
+    })),
+  setDevices: (devices) => set({ devices }),
+  clearChangedKeys: () => set({ pendingChangedKeys: [] }),
+  reset: () =>
+    set({
+      workspaceId: null,
+      ownerId: null,
+      workspaceName: "",
+      revision: 1,
+      widgets: [],
+      uiState: DEFAULT_UI_STATE,
+      past: [],
+      future: [],
+      dirty: false,
+      pendingChangedKeys: [],
+      syncStatus: "synced",
+      recoveredFromLocal: false,
+      activeConflict: null,
+    }),
+}));
