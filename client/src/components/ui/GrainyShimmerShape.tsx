@@ -384,6 +384,10 @@ export function mountGrainyBlobs(
     container.style.background = colors.cssFallback;
   };
 
+  const clearFallback = () => {
+    container.style.background = "";
+  };
+
   const gl = canvas.getContext("webgl", {
     alpha: true,
     antialias: false,
@@ -394,59 +398,113 @@ export function mountGrainyBlobs(
     return () => {};
   }
 
-  const vs = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
-  const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC);
-  if (!vs || !fs) {
-    applyFallback();
-    return () => {};
+  interface GlResources {
+    program: WebGLProgram;
+    buffer: WebGLBuffer;
+    vs: WebGLShader;
+    fs: WebGLShader;
+    uResolution: WebGLUniformLocation | null;
+    uTime: WebGLUniformLocation | null;
+    uVariant: WebGLUniformLocation | null;
+    uPointer: WebGLUniformLocation | null;
+    uHover: WebGLUniformLocation | null;
+    uDeep: WebGLUniformLocation | null;
+    uMid: WebGLUniformLocation | null;
+    uBright: WebGLUniformLocation | null;
+    uCore: WebGLUniformLocation | null;
   }
 
-  const program = gl.createProgram();
-  if (!program) {
+  let resources: GlResources | null = null;
+
+  const initGlResources = (): GlResources | null => {
+    if (gl.isContextLost()) return null;
+    const vs = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
+    const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC);
+    if (!vs || !fs) return null;
+
+    const program = gl.createProgram();
+    if (!program) {
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      return null;
+    }
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      gl.deleteProgram(program);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      return null;
+    }
+
+    const buffer = gl.createBuffer();
+    if (!buffer) {
+      gl.deleteProgram(program);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      return null;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+      gl.STATIC_DRAW
+    );
+
+    const aPosition = gl.getAttribLocation(program, "aPosition");
+    gl.enableVertexAttribArray(aPosition);
+    gl.vertexAttribPointer(aPosition, 2, gl.FLOAT, false, 0, 0);
+
+    clearFallback();
+    return {
+      program,
+      buffer,
+      vs,
+      fs,
+      uResolution: gl.getUniformLocation(program, "uResolution"),
+      uTime: gl.getUniformLocation(program, "uTime"),
+      uVariant: gl.getUniformLocation(program, "uVariant"),
+      uPointer: gl.getUniformLocation(program, "uPointer"),
+      uHover: gl.getUniformLocation(program, "uHover"),
+      uDeep: gl.getUniformLocation(program, "uDeep"),
+      uMid: gl.getUniformLocation(program, "uMid"),
+      uBright: gl.getUniformLocation(program, "uBright"),
+      uCore: gl.getUniformLocation(program, "uCore"),
+    };
+  };
+
+  const disposeGlResources = () => {
+    if (!resources) return;
+    if (!gl.isContextLost()) {
+      gl.deleteBuffer(resources.buffer);
+      gl.deleteProgram(resources.program);
+      gl.deleteShader(resources.vs);
+      gl.deleteShader(resources.fs);
+    }
+    resources = null;
+  };
+
+  resources = initGlResources();
+  if (!resources) {
     applyFallback();
-    return () => {};
-  }
-  gl.attachShader(program, vs);
-  gl.attachShader(program, fs);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    applyFallback();
-    return () => {};
   }
 
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(
-    gl.ARRAY_BUFFER,
-    new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
-    gl.STATIC_DRAW
-  );
-
-  const aPosition = gl.getAttribLocation(program, "aPosition");
-  gl.enableVertexAttribArray(aPosition);
-  gl.vertexAttribPointer(aPosition, 2, gl.FLOAT, false, 0, 0);
-
-  const uResolution = gl.getUniformLocation(program, "uResolution");
-  const uTime = gl.getUniformLocation(program, "uTime");
-  const uVariant = gl.getUniformLocation(program, "uVariant");
-  const uPointer = gl.getUniformLocation(program, "uPointer");
-  const uHover = gl.getUniformLocation(program, "uHover");
-  const uDeep = gl.getUniformLocation(program, "uDeep");
-  const uMid = gl.getUniformLocation(program, "uMid");
-  const uBright = gl.getUniformLocation(program, "uBright");
-  const uCore = gl.getUniformLocation(program, "uCore");
-
-  const syncSize = () => {
+  const syncSize = (): boolean => {
     const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.max(1, Math.round(rect.width));
     const height = Math.max(1, Math.round(rect.height));
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
+    return true;
   };
 
   const drawFrame = (now: number) => {
-    if (gl.isContextLost()) return;
+    if (gl.isContextLost() || !resources || canvas.width <= 0 || canvas.height <= 0) {
+      return;
+    }
 
     curPtrX += (targetPtrX - curPtrX) * 0.085;
     curPtrY += (targetPtrY - curPtrY) * 0.085;
@@ -455,22 +513,22 @@ export function mountGrainyBlobs(
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.useProgram(program);
-    gl.uniform2f(uResolution, canvas.width, canvas.height);
-    gl.uniform1f(uTime, reducedMotion ? 1.8 : (now - startTime) * 0.001);
-    gl.uniform1f(uVariant, variantNum);
-    gl.uniform2f(uPointer, curPtrX, curPtrY);
-    gl.uniform1f(uHover, curHover);
-    gl.uniform3fv(uDeep, colors.deep);
-    gl.uniform3fv(uMid, colors.mid);
-    gl.uniform3fv(uBright, colors.bright);
-    gl.uniform3fv(uCore, colors.core);
+    gl.useProgram(resources.program);
+    gl.uniform2f(resources.uResolution, canvas.width, canvas.height);
+    gl.uniform1f(resources.uTime, reducedMotion ? 1.8 : (now - startTime) * 0.001);
+    gl.uniform1f(resources.uVariant, variantNum);
+    gl.uniform2f(resources.uPointer, curPtrX, curPtrY);
+    gl.uniform1f(resources.uHover, curHover);
+    gl.uniform3fv(resources.uDeep, colors.deep);
+    gl.uniform3fv(resources.uMid, colors.mid);
+    gl.uniform3fv(resources.uBright, colors.bright);
+    gl.uniform3fv(resources.uCore, colors.core);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
 
   const tick = (now: number) => {
     drawFrame(now);
-    if (isVisible && !reducedMotion) {
+    if (isVisible && !reducedMotion && resources && !gl.isContextLost()) {
       rafId = requestAnimationFrame(tick);
     } else {
       rafId = null;
@@ -478,18 +536,20 @@ export function mountGrainyBlobs(
   };
 
   const startLoop = () => {
-    if (rafId === null && isVisible && !reducedMotion) {
+    if (rafId === null && isVisible && !reducedMotion && resources && !gl.isContextLost()) {
       rafId = requestAnimationFrame(tick);
     }
   };
 
-  syncSize();
-  drawFrame(performance.now());
+  if (syncSize()) {
+    drawFrame(performance.now());
+  }
   startLoop();
 
   const resizeObserver = new ResizeObserver(() => {
-    syncSize();
-    drawFrame(performance.now());
+    if (syncSize()) {
+      drawFrame(performance.now());
+    }
   });
   resizeObserver.observe(canvas);
 
@@ -497,7 +557,7 @@ export function mountGrainyBlobs(
     (entries) => {
       isVisible = entries[0]?.isIntersecting ?? true;
       if (isVisible) {
-        drawFrame(performance.now());
+        if (syncSize()) drawFrame(performance.now());
         startLoop();
       } else if (rafId !== null) {
         cancelAnimationFrame(rafId);
@@ -514,8 +574,20 @@ export function mountGrainyBlobs(
       cancelAnimationFrame(rafId);
       rafId = null;
     }
+    resources = null;
+    applyFallback();
+  };
+  const handleContextRestored = () => {
+    resources = initGlResources();
+    if (resources) {
+      if (syncSize()) drawFrame(performance.now());
+      startLoop();
+    } else {
+      applyFallback();
+    }
   };
   canvas.addEventListener("webglcontextlost", handleContextLost);
+  canvas.addEventListener("webglcontextrestored", handleContextRestored);
 
   const parent = container.parentElement;
   const handlePointerMove = (e: PointerEvent) => {
@@ -550,15 +622,13 @@ export function mountGrainyBlobs(
     resizeObserver.disconnect();
     intersectionObserver.disconnect();
     canvas.removeEventListener("webglcontextlost", handleContextLost);
+    canvas.removeEventListener("webglcontextrestored", handleContextRestored);
     if (interactive && parent && !reducedMotion) {
       parent.removeEventListener("pointermove", handlePointerMove);
       parent.removeEventListener("pointerenter", handlePointerEnter);
       parent.removeEventListener("pointerleave", handlePointerLeave);
     }
-    gl.deleteBuffer(buffer);
-    gl.deleteProgram(program);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
+    disposeGlResources();
   };
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
@@ -151,15 +151,27 @@ export function FireButton({
   className,
   type = "button",
 }: FireButtonProps) {
-  const [hovered, setHovered] = useState(false);
   const wrapperRef = useRef<HTMLSpanElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hoveredRef = useRef(false);
   const intensityRef = useRef(0);
   const rafRef = useRef<number | null>(null);
   const runningRef = useRef(false);
+  const cleanupGlRef = useRef<(() => void) | null>(null);
 
   const isDark = surface === "dark";
+
+  const stopAndResetLoop = () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    runningRef.current = false;
+    hoveredRef.current = false;
+    intensityRef.current = 0;
+    cleanupGlRef.current?.();
+    cleanupGlRef.current = null;
+  };
 
   const startLoop = () => {
     if (runningRef.current) return;
@@ -176,6 +188,7 @@ export function FireButton({
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = wrapper.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const btnW = Math.max(120, Math.round(rect.width));
     const btnH = Math.max(40, Math.round(rect.height));
 
@@ -196,7 +209,7 @@ export function FireButton({
       premultipliedAlpha: true,
     });
 
-    if (!gl) return;
+    if (!gl || gl.isContextLost()) return;
 
     const vs = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
     const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC);
@@ -207,7 +220,12 @@ export function FireButton({
     gl.attachShader(program, vs);
     gl.attachShader(program, fs);
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      gl.deleteProgram(program);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      return;
+    }
 
     const buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -228,10 +246,33 @@ export function FireButton({
     const uIntensity = gl.getUniformLocation(program, "uIntensity");
     const uIsDark = gl.getUniformLocation(program, "uIsDark");
 
+    let cleaned = false;
+    const cleanupGl = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (!gl.isContextLost()) {
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.deleteBuffer(buffer);
+        gl.deleteProgram(program);
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+      }
+    };
+    cleanupGlRef.current = cleanupGl;
+
     runningRef.current = true;
     const startTime = performance.now();
 
     const tick = (now: number) => {
+      if (!runningRef.current || gl.isContextLost()) {
+        cleanupGl();
+        runningRef.current = false;
+        rafRef.current = null;
+        return;
+      }
+
       const target = hoveredRef.current ? 1 : 0;
       intensityRef.current += (target - intensityRef.current) * 0.14;
 
@@ -251,12 +292,10 @@ export function FireButton({
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
       if (!hoveredRef.current && intensityRef.current < 0.01) {
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.deleteBuffer(buffer);
-        gl.deleteProgram(program);
-        gl.deleteShader(vs);
-        gl.deleteShader(fs);
+        cleanupGl();
+        cleanupGlRef.current = null;
         runningRef.current = false;
+        rafRef.current = null;
         return;
       }
 
@@ -267,33 +306,33 @@ export function FireButton({
   };
 
   useEffect(() => {
+    hoveredRef.current = false;
+    intensityRef.current = 0;
+
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      runningRef.current = false;
+      stopAndResetLoop();
     };
   }, []);
 
   const activate = () => {
-    setHovered(true);
     hoveredRef.current = true;
     startLoop();
   };
 
   const deactivate = () => {
-    setHovered(false);
     hoveredRef.current = false;
+  };
+
+  const handleNavigateOrClick = () => {
+    stopAndResetLoop();
+    onClick?.();
   };
 
   const sharedClasses = cn(
     "relative z-10 inline-flex h-10 sm:h-11 items-center justify-center whitespace-nowrap shrink-0 rounded-full px-5 sm:px-6 text-xs sm:text-sm font-medium transition-[background-color,color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]",
     isDark
-      ? "bg-white text-[#0a0a0a] hover:bg-[#fff7ed]"
-      : "bg-[#0a0a0a] text-white hover:bg-[#171717]",
-    hovered
-      ? isDark
-        ? "shadow-[0_0_26px_rgba(255,115,24,0.55)]"
-        : "shadow-[0_0_24px_rgba(234,88,12,0.42)]"
-      : "",
+      ? "bg-white text-[#0a0a0a] hover:bg-[#fff7ed] hover:shadow-[0_0_26px_rgba(255,115,24,0.55)] focus-visible:shadow-[0_0_26px_rgba(255,115,24,0.55)]"
+      : "bg-[#0a0a0a] text-white hover:bg-[#171717] hover:shadow-[0_0_24px_rgba(234,88,12,0.42)] focus-visible:shadow-[0_0_24px_rgba(234,88,12,0.42)]",
     className
   );
 
@@ -318,7 +357,12 @@ export function FireButton({
         ref={wrapperRef}
         className="relative inline-flex items-center justify-center"
       >
-        <Link href={href} className={sharedClasses} {...handlers}>
+        <Link
+          href={href}
+          onClick={handleNavigateOrClick}
+          className={sharedClasses}
+          {...handlers}
+        >
           {children}
         </Link>
         {canvasNode}
@@ -333,7 +377,7 @@ export function FireButton({
     >
       <button
         type={type}
-        onClick={onClick}
+        onClick={handleNavigateOrClick}
         className={cn(sharedClasses, "cursor-pointer")}
         {...handlers}
       >
