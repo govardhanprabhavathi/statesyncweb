@@ -200,6 +200,7 @@ export function initializeSocketServer(httpServer: http.Server): Server {
         changedKeys?: string[];
         sourceDeviceId?: string;
         sourceTabId?: string;
+        liveSeq?: number;
       }) => {
         try {
           const workspaceId = String(payload?.workspaceId ?? "");
@@ -224,6 +225,7 @@ export function initializeSocketServer(httpServer: http.Server): Server {
               : [],
             sourceDeviceId: payload.sourceDeviceId ?? socket.data.deviceKey ?? null,
             sourceTabId: payload.sourceTabId ?? null,
+            liveSeq: typeof payload.liveSeq === "number" ? payload.liveSeq : null,
             sentAt: Date.now(),
           });
         } catch {
@@ -241,6 +243,7 @@ export function initializeSocketServer(httpServer: http.Server): Server {
           deviceId: string;
           deviceName?: string;
           sourceTabId?: string;
+          liveSeq?: number;
           baseRevision: number;
           clientState: ClientStatePayload;
           changedKeys?: string[];
@@ -279,6 +282,8 @@ export function initializeSocketServer(httpServer: http.Server): Server {
               state: result.state,
               sourceDeviceId: payload.deviceId,
               sourceTabId: payload.sourceTabId ?? null,
+              operationId: payload.operationId,
+              liveSeq: payload.liveSeq ?? null,
               outcome: result.outcome,
               autoMergedFields: result.autoMergedFields,
             });
@@ -289,6 +294,8 @@ export function initializeSocketServer(httpServer: http.Server): Server {
             ok: true,
             outcome: result.outcome,
             state: result.state,
+            autoMergedFields:
+              result.outcome === "duplicate" ? [] : result.autoMergedFields,
           });
         } catch (error) {
           ack?.({

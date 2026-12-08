@@ -68,6 +68,7 @@ export const workspaceService = {
     deviceId: string;
     deviceName: string;
     sourceTabId?: string;
+    liveSeq?: number;
     baseRevision: number;
     clientState: { widgets: WidgetItem[]; uiState: WorkspaceUiState };
     changedKeys: string[];
@@ -87,6 +88,7 @@ export const workspaceService = {
       deviceId: string;
       deviceName: string;
       sourceTabId?: string;
+      liveSeq?: number;
       baseRevision: number;
       clientState: { widgets: WidgetItem[]; uiState: WorkspaceUiState };
       changedKeys: string[];

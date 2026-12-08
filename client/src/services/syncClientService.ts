@@ -1,5 +1,5 @@
 import { io, type Socket } from "socket.io-client";
-import { db, getOrCreateLocalDevice } from "@/database/db";
+import { db, getOrCreateLocalDevice, type LocalSyncQueueRow } from "@/database/db";
 import { ApiClientError } from "@/lib/api";
 import { workspaceService } from "@/services/workspaceService";
 import { useWorkspaceStore } from "@/store/workspaceStore";
@@ -20,7 +20,10 @@ type TabSyncMessage =
       type: "workspace:state_updated";
       workspaceId: string;
       state: WorkspaceStateRecord;
+      sourceDeviceId?: string | null;
       sourceTabId: string | null;
+      operationId?: string | null;
+      liveSeq?: number | null;
     }
   | {
       type: "workspace:live_patch";
@@ -29,6 +32,7 @@ type TabSyncMessage =
       uiState: WorkspaceStateRecord["uiState"];
       changedKeys: string[];
       sourceTabId: string | null;
+      liveSeq: number;
     }
   | { type: "workspaces:updated" }
   | { type: "sync:conflict_resolved"; workspaceId: string };
@@ -43,6 +47,9 @@ class SyncClientService {
   private reconnectListeners = new Set<(workspaceId: string) => void>();
   private livePatchTimer: ReturnType<typeof setTimeout> | null = null;
   private lastLivePatchAt = 0;
+  private liveSeq = 0;
+  private lastSeenLiveSeqByTab = new Map<string, number>();
+  private sentOperationIds = new Set<string>();
   private pendingLivePatch: {
     workspaceId: string;
     widgets: WorkspaceStateRecord["widgets"];
@@ -56,6 +63,18 @@ class SyncClientService {
 
   public getTabId(): string {
     return this.tabId;
+  }
+
+  public getCurrentLiveSeq(): number {
+    return this.liveSeq;
+  }
+
+  private rememberSentOp(operationId: string): void {
+    this.sentOperationIds.add(operationId);
+    if (this.sentOperationIds.size > 150) {
+      const oldest = this.sentOperationIds.values().next().value;
+      if (oldest) this.sentOperationIds.delete(oldest);
+    }
   }
 
   private ensureBroadcastChannel(): void {
@@ -76,7 +95,10 @@ class SyncClientService {
         void this.handleIncomingRemoteState(
           msg.workspaceId,
           msg.state,
-          msg.sourceTabId
+          msg.sourceDeviceId ?? null,
+          msg.sourceTabId,
+          msg.operationId,
+          msg.liveSeq
         );
       } else if (msg.type === "workspace:live_patch") {
         this.handleIncomingLivePatch(
@@ -84,7 +106,8 @@ class SyncClientService {
           msg.widgets,
           msg.uiState,
           msg.changedKeys,
-          msg.sourceTabId
+          msg.sourceTabId,
+          msg.liveSeq
         );
       } else if (msg.type === "workspaces:updated") {
         for (const listener of this.workspaceListListeners) {
@@ -104,9 +127,16 @@ class SyncClientService {
     widgets: WorkspaceStateRecord["widgets"],
     uiState: WorkspaceStateRecord["uiState"],
     changedKeys: string[],
-    sourceTabId?: string | null
+    sourceTabId?: string | null,
+    liveSeq?: number | null
   ): void {
     if (sourceTabId && sourceTabId === this.tabId) return;
+
+    if (sourceTabId && typeof liveSeq === "number") {
+      const prev = this.lastSeenLiveSeqByTab.get(sourceTabId) ?? 0;
+      if (liveSeq <= prev) return;
+      this.lastSeenLiveSeqByTab.set(sourceTabId, liveSeq);
+    }
 
     const store = useWorkspaceStore.getState();
     if (store.workspaceId !== workspaceId) return;
@@ -125,6 +155,7 @@ class SyncClientService {
     changedKeys: string[];
   }): Promise<void> {
     this.lastLivePatchAt = Date.now();
+    const seq = ++this.liveSeq;
     this.ensureBroadcastChannel();
 
     this.broadcastChannel?.postMessage({
@@ -134,6 +165,7 @@ class SyncClientService {
       uiState: payload.uiState,
       changedKeys: payload.changedKeys,
       sourceTabId: this.tabId,
+      liveSeq: seq,
     } satisfies TabSyncMessage);
 
     if (this.socket?.connected) {
@@ -145,6 +177,7 @@ class SyncClientService {
         changedKeys: payload.changedKeys,
         sourceDeviceId: device.deviceKey,
         sourceTabId: this.tabId,
+        liveSeq: seq,
       });
     }
   }
@@ -165,7 +198,7 @@ class SyncClientService {
     );
     if (!hasSubstantiveChange) return;
 
-    const THROTTLE_MS = 50;
+    const THROTTLE_MS = 60;
     const now = Date.now();
     const payload = {
       workspaceId,
@@ -201,13 +234,36 @@ class SyncClientService {
   private async handleIncomingRemoteState(
     workspaceId: string,
     remoteState: WorkspaceStateRecord,
-    sourceTabId?: string | null
+    sourceDeviceId?: string | null,
+    sourceTabId?: string | null,
+    operationId?: string | null,
+    liveSeq?: number | null
   ): Promise<void> {
     if (sourceTabId && sourceTabId === this.tabId) return;
+    if (operationId && this.sentOperationIds.has(operationId)) return;
+
+    if (!sourceTabId && sourceDeviceId) {
+      const device = await getOrCreateLocalDevice();
+      if (sourceDeviceId === device.deviceKey) return;
+    }
 
     const store = useWorkspaceStore.getState();
     if (store.workspaceId !== workspaceId) return;
-    if (remoteState.revision <= store.revision) return;
+
+    if (sourceTabId && typeof liveSeq === "number") {
+      const latestLiveSeq = this.lastSeenLiveSeqByTab.get(sourceTabId) ?? 0;
+      if (liveSeq < latestLiveSeq) {
+        if (!store.dirty && Object.keys(store.inFlightOps).length === 0) {
+          store.setRevisionOnly(remoteState.revision);
+        }
+        return;
+      }
+      this.lastSeenLiveSeqByTab.set(sourceTabId, liveSeq);
+    }
+
+    const hasLocalWork =
+      store.dirty || Object.keys(store.inFlightOps).length > 0;
+    if (!hasLocalWork && remoteState.revision <= store.revision) return;
 
     store.applyRemoteState(
       {
@@ -219,7 +275,12 @@ class SyncClientService {
     );
 
     const updatedStore = useWorkspaceStore.getState();
-    if (db && updatedStore.ownerId && !updatedStore.dirty) {
+    if (
+      db &&
+      updatedStore.ownerId &&
+      !updatedStore.dirty &&
+      Object.keys(updatedStore.inFlightOps).length === 0
+    ) {
       await db.workspaceStates.put({
         workspaceId,
         ownerId: updatedStore.ownerId,
@@ -231,6 +292,78 @@ class SyncClientService {
         updatedAt: new Date().toISOString(),
       });
     }
+  }
+
+  private async pushOpOverSocketOrHttp(
+    op: LocalSyncQueueRow,
+    effectiveBaseRevision: number
+  ): Promise<{
+    outcome: "applied" | "auto_merged" | "duplicate";
+    state: WorkspaceStateRecord;
+  }> {
+    this.rememberSentOp(op.operationId);
+
+    const payload = {
+      operationId: op.operationId,
+      workspaceId: op.workspaceId,
+      deviceId: op.deviceId,
+      deviceName: op.deviceName,
+      sourceTabId: op.sourceTabId ?? this.tabId,
+      liveSeq: op.liveSeq,
+      baseRevision: effectiveBaseRevision,
+      clientState: op.clientState,
+      changedKeys: op.changedKeys,
+    };
+
+    if (this.socket?.connected) {
+      const socketResult = await new Promise<{
+        ok?: boolean;
+        outcome?: string;
+        state?: WorkspaceStateRecord;
+        error?: string;
+      } | null>((resolve) => {
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            resolve(null);
+          }
+        }, 4000);
+
+        this.socket?.emit(
+          "sync:push",
+          payload,
+          (res: {
+            ok?: boolean;
+            outcome?: string;
+            state?: WorkspaceStateRecord;
+            error?: string;
+          }) => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve(res ?? null);
+            }
+          }
+        );
+      });
+
+      if (socketResult?.ok && socketResult.state) {
+        const outcome =
+          socketResult.outcome === "auto_merged" ||
+          socketResult.outcome === "duplicate"
+            ? socketResult.outcome
+            : "applied";
+        return { outcome, state: socketResult.state };
+      }
+
+      if (socketResult?.outcome === "conflict") {
+        throw new ApiClientError(409, "SYNC_CONFLICT", "Sync conflict");
+      }
+    }
+
+    const httpRes = await workspaceService.pushSyncOperation(payload);
+    return { outcome: httpRes.outcome, state: httpRes.state };
   }
 
   public bindNetworkListeners(): void {
@@ -296,13 +429,18 @@ class SyncClientService {
         async (payload: {
           workspaceId: string;
           state: WorkspaceStateRecord;
-          sourceDeviceId: string | null;
+          sourceDeviceId?: string | null;
           sourceTabId?: string | null;
+          operationId?: string | null;
+          liveSeq?: number | null;
         }) => {
           await this.handleIncomingRemoteState(
             payload.workspaceId,
             payload.state,
-            payload.sourceTabId
+            payload.sourceDeviceId,
+            payload.sourceTabId,
+            payload.operationId,
+            payload.liveSeq
           );
         }
       );
@@ -315,13 +453,15 @@ class SyncClientService {
           uiState: WorkspaceStateRecord["uiState"];
           changedKeys?: string[];
           sourceTabId?: string | null;
+          liveSeq?: number | null;
         }) => {
           this.handleIncomingLivePatch(
             payload.workspaceId,
             payload.widgets,
             payload.uiState,
             payload.changedKeys ?? [],
-            payload.sourceTabId
+            payload.sourceTabId,
+            payload.liveSeq
           );
         }
       );
@@ -438,10 +578,17 @@ class SyncClientService {
       return;
     }
 
-    const pendingOps = await db.syncQueue
+    const nowMs = Date.now();
+    const allPending = await db.syncQueue
       .where("status")
       .equals("pending")
       .sortBy("id");
+
+    const pendingOps = allPending.filter((op) => {
+      if (!op.sourceTabId || op.sourceTabId === this.tabId) return true;
+      const ageMs = nowMs - Date.parse(op.createdAt);
+      return Number.isFinite(ageMs) && ageMs > 5000;
+    });
 
     if (pendingOps.length === 0) {
       await this.refreshQueueCount();
@@ -464,16 +611,10 @@ class SyncClientService {
             : op.baseRevision;
 
         try {
-          const response = await workspaceService.pushSyncOperation({
-            operationId: op.operationId,
-            workspaceId: op.workspaceId,
-            deviceId: op.deviceId,
-            deviceName: op.deviceName,
-            sourceTabId: op.sourceTabId ?? this.tabId,
-            baseRevision: effectiveBaseRevision,
-            clientState: op.clientState,
-            changedKeys: op.changedKeys,
-          });
+          const response = await this.pushOpOverSocketOrHttp(
+            op,
+            effectiveBaseRevision
+          );
 
           latestRevisionByWorkspace.set(op.workspaceId, response.state.revision);
           await db.syncQueue.delete(op.id);
@@ -481,12 +622,13 @@ class SyncClientService {
           const currentStore = useWorkspaceStore.getState();
           if (currentStore.workspaceId === op.workspaceId) {
             const isFromThisTab = !op.sourceTabId || op.sourceTabId === this.tabId;
-            const hasNewerLocalEdits =
-              isFromThisTab &&
-              op.mutationSeq !== undefined &&
-              currentStore.localMutationSeq !== op.mutationSeq;
-
-            if (!isFromThisTab) {
+            if (isFromThisTab) {
+              currentStore.finishSyncOp(op.operationId, {
+                revision: response.state.revision,
+                widgets: response.state.widgets,
+                uiState: response.state.uiState,
+              });
+            } else {
               currentStore.applyRemoteState(
                 {
                   revision: response.state.revision,
@@ -495,26 +637,13 @@ class SyncClientService {
                 },
                 { preserveViewState: true, advanceRevisionOnlyWhenDirty: true }
               );
-            } else if (response.outcome === "auto_merged") {
-              currentStore.applyRemoteState(
-                {
-                  revision: response.state.revision,
-                  widgets: response.state.widgets,
-                  uiState: response.state.uiState,
-                },
-                {
-                  preserveViewState: true,
-                  advanceRevisionOnlyWhenDirty: hasNewerLocalEdits,
-                }
-              );
-            } else {
-              currentStore.markSynced(response.state.revision, op.mutationSeq);
             }
           }
 
           const postStore = useWorkspaceStore.getState();
           const isStillDirtyHere =
-            postStore.workspaceId === op.workspaceId && postStore.dirty;
+            postStore.workspaceId === op.workspaceId &&
+            (postStore.dirty || Object.keys(postStore.inFlightOps).length > 0);
           await db.workspaceStates.update(op.workspaceId, {
             revision: response.state.revision,
             ...(isStillDirtyHere
@@ -532,7 +661,10 @@ class SyncClientService {
               type: "workspace:state_updated",
               workspaceId: op.workspaceId,
               state: response.state,
+              sourceDeviceId: op.deviceId,
               sourceTabId: this.tabId,
+              operationId: op.operationId,
+              liveSeq: op.liveSeq ?? null,
             } satisfies TabSyncMessage);
             this.broadcastChannel?.postMessage({
               type: "workspaces:updated",
@@ -540,22 +672,11 @@ class SyncClientService {
           }
         } catch (error) {
           stoppedWithError = true;
+          useWorkspaceStore.getState().finishSyncOp(op.operationId, null);
+
           if (error instanceof ApiClientError && error.status === 409) {
             await db.syncQueue.update(op.id, { status: "conflict" });
             useWorkspaceStore.getState().setSyncStatus("conflict");
-            const conflictRes = await workspaceService
-              .listConflicts("open")
-              .catch(() => null);
-            const matching = conflictRes?.conflicts.find((c) => {
-              const cWsId =
-                typeof c.workspaceId === "string"
-                  ? c.workspaceId
-                  : c.workspaceId?._id;
-              return cWsId === op.workspaceId;
-            });
-            if (matching) {
-              useWorkspaceStore.getState().setActiveConflict(matching);
-            }
             break;
           }
 
@@ -576,7 +697,16 @@ class SyncClientService {
         remaining > 0 &&
         (typeof navigator === "undefined" || navigator.onLine)
       ) {
-        void this.flushQueue();
+        const remainingAll = await db.syncQueue
+          .where("status")
+          .equals("pending")
+          .toArray();
+        const mineRemaining = remainingAll.some(
+          (r) => !r.sourceTabId || r.sourceTabId === this.tabId
+        );
+        if (mineRemaining) {
+          void this.flushQueue();
+        }
       }
     }
   }

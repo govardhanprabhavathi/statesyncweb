@@ -30,6 +30,7 @@ export interface LocalSyncQueueRow {
   };
   changedKeys: string[];
   mutationSeq?: number;
+  liveSeq?: number;
   sourceTabId?: string;
   status: "pending" | "syncing" | "conflict";
   createdAt: string;

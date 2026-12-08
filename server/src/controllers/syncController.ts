@@ -36,6 +36,7 @@ const singleOpSchema = z.object({
   clientState: statePayloadSchema,
   changedKeys: z.array(z.string()).optional().default([]),
   sourceTabId: z.string().trim().max(160).optional(),
+  liveSeq: z.number().int().min(0).optional(),
 });
 
 const replaySchema = z.object({
@@ -90,6 +91,8 @@ export async function pushSyncOperation(
         state: result.state,
         sourceDeviceId: data.deviceId,
         sourceTabId: data.sourceTabId ?? null,
+        operationId: data.operationId,
+        liveSeq: data.liveSeq ?? null,
         outcome: result.outcome,
         autoMergedFields: result.autoMergedFields,
       });
@@ -167,6 +170,8 @@ export async function replaySyncOperations(
           state: result.state,
           sourceDeviceId: op.deviceId,
           sourceTabId: op.sourceTabId ?? null,
+          operationId: op.operationId,
+          liveSeq: op.liveSeq ?? null,
           outcome: result.outcome,
         });
         emitWorkspacesUpdated(req.user.id, "updated", op.workspaceId);

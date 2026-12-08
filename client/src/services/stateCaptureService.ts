@@ -130,9 +130,7 @@ class StateCaptureService {
         ? `op-${crypto.randomUUID()}`
         : `op-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
-    const changedKeys = [...state.pendingChangedKeys];
-    const mutationSeq = state.localMutationSeq;
-    state.clearChangedKeys();
+    const { mutationSeq, changedKeys } = state.beginSyncOp(operationId);
 
     await db.syncQueue.add({
       operationId,
@@ -147,6 +145,7 @@ class StateCaptureService {
       },
       changedKeys,
       mutationSeq,
+      liveSeq: syncClientService.getCurrentLiveSeq(),
       sourceTabId: syncClientService.getTabId(),
       status: "pending",
       createdAt: new Date().toISOString(),

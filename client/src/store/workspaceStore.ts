@@ -176,6 +176,7 @@ interface WorkspaceStoreState {
   dirty: boolean;
   localMutationSeq: number;
   pendingChangedKeys: string[];
+  inFlightOps: Record<string, { mutationSeq: number; changedKeys: string[] }>;
   syncStatus: SyncStatus;
   isOnline: boolean;
   pendingQueueCount: number;
@@ -209,6 +210,16 @@ interface WorkspaceStoreState {
   setUnsavedInput: (key: string, value: unknown) => void;
   undo: () => void;
   redo: () => void;
+  beginSyncOp: (operationId: string) => { mutationSeq: number; changedKeys: string[] };
+  finishSyncOp: (
+    operationId: string,
+    result: {
+      revision: number;
+      widgets?: WidgetItem[];
+      uiState?: WorkspaceUiState;
+    } | null
+  ) => void;
+  setRevisionOnly: (revision: number) => void;
   markSynced: (revision: number, syncedMutationSeq?: number) => void;
   applyRemoteState: (
     params: {
@@ -241,6 +252,101 @@ function appendChangedKeys(existing: string[], additions: string[]): string[] {
   return Array.from(set);
 }
 
+function getProtectedKeys(
+  pendingChangedKeys: string[],
+  inFlightOps: Record<string, { mutationSeq: number; changedKeys: string[] }>
+): Set<string> {
+  const keys = new Set<string>(pendingChangedKeys);
+  for (const op of Object.values(inFlightOps)) {
+    for (const k of op.changedKeys) keys.add(k);
+  }
+  return keys;
+}
+
+function mergeIncomingPreservingProtected(
+  state: WorkspaceStoreState,
+  sortedRemoteWidgets: WidgetItem[],
+  remoteUiState: WorkspaceUiState | undefined,
+  protectedKeys: Set<string>
+): { widgets: WidgetItem[]; uiState: WorkspaceUiState } {
+  const dirtyWidgetIds = new Set<string>();
+  for (const k of protectedKeys) {
+    if (k.startsWith("widget:")) {
+      dirtyWidgetIds.add(k.slice("widget:".length));
+    }
+  }
+  const dirtyOrder =
+    protectedKeys.has("widgets.order") || protectedKeys.has("workspace.state");
+  const fullLocalProtect = protectedKeys.has("workspace.state");
+
+  const localWidgetMap = new Map(state.widgets.map((w) => [w.id, w]));
+  const remoteWidgetMap = new Map(sortedRemoteWidgets.map((w) => [w.id, w]));
+
+  let mergedWidgets: WidgetItem[];
+  if (fullLocalProtect) {
+    mergedWidgets = state.widgets;
+  } else if (dirtyOrder) {
+    mergedWidgets = state.widgets.map((w) =>
+      dirtyWidgetIds.has(w.id) ? w : (remoteWidgetMap.get(w.id) ?? w)
+    );
+    for (const rw of sortedRemoteWidgets) {
+      if (!localWidgetMap.has(rw.id) && !dirtyWidgetIds.has(rw.id)) {
+        mergedWidgets.push(rw);
+      }
+    }
+  } else {
+    mergedWidgets = sortedRemoteWidgets
+      .filter((rw) => !dirtyWidgetIds.has(rw.id) || localWidgetMap.has(rw.id))
+      .map((rw) =>
+        dirtyWidgetIds.has(rw.id) ? (localWidgetMap.get(rw.id) ?? rw) : rw
+      );
+    for (const lw of state.widgets) {
+      if (dirtyWidgetIds.has(lw.id) && !remoteWidgetMap.has(lw.id)) {
+        mergedWidgets.push(lw);
+      }
+    }
+    mergedWidgets = mergedWidgets.sort((a, b) => a.order - b.order);
+  }
+
+  const mergedUnsaved: Record<string, unknown> = {
+    ...(remoteUiState?.unsavedInputs ?? {}),
+  };
+  for (const key of protectedKeys) {
+    if (key === "workspace.state") {
+      Object.assign(mergedUnsaved, state.uiState.unsavedInputs);
+      break;
+    }
+    if (key.startsWith("ui.unsavedInputs.")) {
+      const inputKey = key.slice("ui.unsavedInputs.".length);
+      if (inputKey in state.uiState.unsavedInputs) {
+        mergedUnsaved[inputKey] = state.uiState.unsavedInputs[inputKey];
+      } else {
+        delete mergedUnsaved[inputKey];
+      }
+    }
+  }
+
+  const workflowDirty =
+    fullLocalProtect || protectedKeys.has("ui.workflowStage");
+  const nextSelectedId =
+    state.uiState.selectedWidgetId &&
+    mergedWidgets.some((w) => w.id === state.uiState.selectedWidgetId)
+      ? state.uiState.selectedWidgetId
+      : mergedWidgets[0]?.id ?? null;
+
+  return {
+    widgets: mergedWidgets,
+    uiState: {
+      ...state.uiState,
+      selectedWidgetId: nextSelectedId,
+      workflowStage: workflowDirty
+        ? state.uiState.workflowStage
+        : (remoteUiState?.workflowStage ?? state.uiState.workflowStage),
+      unsavedInputs: mergedUnsaved,
+    },
+  };
+}
+
 function pushUndo(state: WorkspaceStoreState): HistorySnapshot[] {
   const entry: HistorySnapshot = {
     widgets: structuredClone(state.widgets),
@@ -261,6 +367,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
   dirty: false,
   localMutationSeq: 0,
   pendingChangedKeys: [],
+  inFlightOps: {},
   syncStatus: "synced",
   isOnline: typeof navigator !== "undefined" ? navigator.onLine : true,
   pendingQueueCount: 0,
@@ -298,6 +405,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
       future: [],
       dirty: recoveredFromLocal,
       pendingChangedKeys: [],
+      inFlightOps: {},
       recoveredFromLocal,
       activeConflict,
       syncStatus: activeConflict
@@ -534,6 +642,121 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
       };
     }),
 
+  beginSyncOp: (operationId) => {
+    let captured = { mutationSeq: 0, changedKeys: [] as string[] };
+    set((state) => {
+      captured = {
+        mutationSeq: state.localMutationSeq,
+        changedKeys: [...state.pendingChangedKeys],
+      };
+      return {
+        pendingChangedKeys: [],
+        inFlightOps: {
+          ...state.inFlightOps,
+          [operationId]: captured,
+        },
+      };
+    });
+    return captured;
+  },
+
+  finishSyncOp: (operationId, result) =>
+    set((state) => {
+      const finishedOp = state.inFlightOps[operationId];
+      const nextInFlight = { ...state.inFlightOps };
+      delete nextInFlight[operationId];
+
+      if (!result) {
+        return {
+          inFlightOps: nextInFlight,
+          pendingChangedKeys: finishedOp
+            ? appendChangedKeys(state.pendingChangedKeys, finishedOp.changedKeys)
+            : state.pendingChangedKeys,
+          dirty: true,
+        };
+      }
+
+      const protectedKeys = getProtectedKeys(
+        state.pendingChangedKeys,
+        nextInFlight
+      );
+      const hasPendingWork =
+        state.pendingChangedKeys.length > 0 ||
+        Object.keys(nextInFlight).length > 0 ||
+        (finishedOp !== undefined &&
+          state.localMutationSeq !== finishedOp.mutationSeq);
+
+      if (!hasPendingWork && result.widgets && result.uiState) {
+        const sortedRemote = [...result.widgets].sort((a, b) => a.order - b.order);
+        const nextSelectedId =
+          state.uiState.selectedWidgetId &&
+          sortedRemote.some((w) => w.id === state.uiState.selectedWidgetId)
+            ? state.uiState.selectedWidgetId
+            : sortedRemote[0]?.id ?? null;
+
+        return {
+          revision: Math.max(state.revision, result.revision),
+          widgets: sortedRemote,
+          uiState: {
+            ...state.uiState,
+            selectedWidgetId: nextSelectedId,
+            workflowStage:
+              result.uiState.workflowStage ?? state.uiState.workflowStage,
+            unsavedInputs: { ...(result.uiState.unsavedInputs ?? {}) },
+          },
+          inFlightOps: nextInFlight,
+          dirty: false,
+          recoveredFromLocal: false,
+          pendingChangedKeys: [],
+          syncStatus: "synced",
+          lastSyncedAt: new Date().toISOString(),
+        };
+      }
+
+      if (result.widgets && result.uiState) {
+        const sortedRemote = [...result.widgets].sort((a, b) => a.order - b.order);
+        const merged = mergeIncomingPreservingProtected(
+          state,
+          sortedRemote,
+          result.uiState,
+          protectedKeys
+        );
+        return {
+          revision: Math.max(state.revision, result.revision),
+          widgets: merged.widgets,
+          uiState: merged.uiState,
+          inFlightOps: nextInFlight,
+          dirty: hasPendingWork,
+          recoveredFromLocal: false,
+          syncStatus: hasPendingWork
+            ? state.isOnline
+              ? "capturing"
+              : "offline"
+            : "synced",
+          lastSyncedAt: new Date().toISOString(),
+        };
+      }
+
+      return {
+        revision: Math.max(state.revision, result.revision),
+        inFlightOps: nextInFlight,
+        dirty: hasPendingWork,
+        recoveredFromLocal: false,
+        syncStatus: hasPendingWork
+          ? state.isOnline
+            ? "capturing"
+            : "offline"
+          : "synced",
+        lastSyncedAt: new Date().toISOString(),
+      };
+    }),
+
+  setRevisionOnly: (revision) =>
+    set((state) => ({
+      revision: Math.max(state.revision, revision),
+      lastSyncedAt: new Date().toISOString(),
+    })),
+
   markSynced: (revision, syncedMutationSeq) =>
     set((state) => {
       const stillDirty =
@@ -557,76 +780,27 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
     set((state) => {
       const preserveViewState = options?.preserveViewState ?? false;
       const sortedRemoteWidgets = [...widgets].sort((a, b) => a.order - b.order);
+      const protectedKeys = getProtectedKeys(
+        state.pendingChangedKeys,
+        state.inFlightOps
+      );
+      const hasProtectedWork =
+        state.dirty || protectedKeys.size > 0 || Object.keys(state.inFlightOps).length > 0;
 
-      if (preserveViewState && state.dirty) {
-        const dirtyWidgetIds = new Set(
-          state.pendingChangedKeys
-            .filter((k) => k.startsWith("widget:"))
-            .map((k) => k.slice("widget:".length))
+      if (preserveViewState && hasProtectedWork) {
+        const merged = mergeIncomingPreservingProtected(
+          state,
+          sortedRemoteWidgets,
+          uiState,
+          protectedKeys
         );
-        const dirtyOrder = state.pendingChangedKeys.includes("widgets.order");
-        const localWidgetMap = new Map(state.widgets.map((w) => [w.id, w]));
-        const remoteWidgetMap = new Map(sortedRemoteWidgets.map((w) => [w.id, w]));
-
-        let mergedWidgets: WidgetItem[];
-        if (dirtyOrder) {
-          mergedWidgets = state.widgets.map((w) =>
-            dirtyWidgetIds.has(w.id) ? w : (remoteWidgetMap.get(w.id) ?? w)
-          );
-          for (const rw of sortedRemoteWidgets) {
-            if (!localWidgetMap.has(rw.id) && !dirtyWidgetIds.has(rw.id)) {
-              mergedWidgets.push(rw);
-            }
-          }
-        } else {
-          mergedWidgets = sortedRemoteWidgets
-            .filter((rw) => !dirtyWidgetIds.has(rw.id) || localWidgetMap.has(rw.id))
-            .map((rw) =>
-              dirtyWidgetIds.has(rw.id) ? (localWidgetMap.get(rw.id) ?? rw) : rw
-            );
-          for (const lw of state.widgets) {
-            if (dirtyWidgetIds.has(lw.id) && !remoteWidgetMap.has(lw.id)) {
-              mergedWidgets.push(lw);
-            }
-          }
-          mergedWidgets = mergedWidgets.sort((a, b) => a.order - b.order);
-        }
-
-        const mergedUnsaved: Record<string, unknown> = {
-          ...(uiState?.unsavedInputs ?? {}),
-        };
-        for (const key of state.pendingChangedKeys) {
-          if (key.startsWith("ui.unsavedInputs.")) {
-            const inputKey = key.slice("ui.unsavedInputs.".length);
-            if (inputKey in state.uiState.unsavedInputs) {
-              mergedUnsaved[inputKey] = state.uiState.unsavedInputs[inputKey];
-            } else {
-              delete mergedUnsaved[inputKey];
-            }
-          }
-        }
-
-        const workflowDirty =
-          state.pendingChangedKeys.includes("ui.workflowStage");
-        const nextSelectedId =
-          state.uiState.selectedWidgetId &&
-          mergedWidgets.some((w) => w.id === state.uiState.selectedWidgetId)
-            ? state.uiState.selectedWidgetId
-            : mergedWidgets[0]?.id ?? null;
 
         return {
           revision: options?.advanceRevisionOnlyWhenDirty
             ? Math.max(state.revision, revision)
             : state.revision,
-          widgets: mergedWidgets,
-          uiState: {
-            ...state.uiState,
-            selectedWidgetId: nextSelectedId,
-            workflowStage: workflowDirty
-              ? state.uiState.workflowStage
-              : (uiState?.workflowStage ?? state.uiState.workflowStage),
-            unsavedInputs: mergedUnsaved,
-          },
+          widgets: merged.widgets,
+          uiState: merged.uiState,
           lastSyncedAt: new Date().toISOString(),
         };
       }
@@ -659,6 +833,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
             },
         dirty: false,
         pendingChangedKeys: [],
+        inFlightOps: {},
         syncStatus: "synced",
         activeConflict: null,
         lastSyncedAt: new Date().toISOString(),
@@ -668,15 +843,21 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
   applyLivePatch: ({ widgets, uiState, changedKeys }) =>
     set((state) => {
       const sortedIncoming = [...widgets].sort((a, b) => a.order - b.order);
-      const localDirtyWidgets = new Set(
-        state.dirty
-          ? state.pendingChangedKeys
-              .filter((k) => k.startsWith("widget:"))
-              .map((k) => k.slice("widget:".length))
-          : []
+      const protectedKeys = getProtectedKeys(
+        state.pendingChangedKeys,
+        state.inFlightOps
       );
+      const localDirtyWidgets = new Set<string>();
+      for (const k of protectedKeys) {
+        if (k.startsWith("widget:")) {
+          localDirtyWidgets.add(k.slice("widget:".length));
+        }
+      }
       const localDirtyOrder =
-        state.dirty && state.pendingChangedKeys.includes("widgets.order");
+        protectedKeys.has("widgets.order") || protectedKeys.has("workspace.state");
+      const fullLocalProtect = protectedKeys.has("workspace.state");
+      if (fullLocalProtect) return state;
+
       const fullReplace =
         changedKeys.length === 0 || changedKeys.includes("workspace.state");
 
@@ -684,7 +865,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
       const widgetMap = new Map(state.widgets.map((w) => [w.id, w]));
 
       if (fullReplace) {
-        if (!state.dirty) {
+        if (protectedKeys.size === 0 && !state.dirty) {
           const nextSelected =
             state.uiState.selectedWidgetId &&
             sortedIncoming.some((w) => w.id === state.uiState.selectedWidgetId)
@@ -745,10 +926,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
       };
       if (fullReplace) {
         for (const [k, v] of Object.entries(uiState?.unsavedInputs ?? {})) {
-          if (
-            !state.dirty ||
-            !state.pendingChangedKeys.includes(`ui.unsavedInputs.${k}`)
-          ) {
+          if (!protectedKeys.has(`ui.unsavedInputs.${k}`)) {
             nextUnsaved[k] = v;
           }
         }
@@ -756,10 +934,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
         for (const key of changedKeys) {
           if (key.startsWith("ui.unsavedInputs.")) {
             const inputKey = key.slice("ui.unsavedInputs.".length);
-            if (
-              state.dirty &&
-              state.pendingChangedKeys.includes(`ui.unsavedInputs.${inputKey}`)
-            ) {
+            if (protectedKeys.has(`ui.unsavedInputs.${inputKey}`)) {
               continue;
             }
             if (uiState?.unsavedInputs && inputKey in uiState.unsavedInputs) {
@@ -771,8 +946,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
         }
       }
 
-      const workflowDirty =
-        state.dirty && state.pendingChangedKeys.includes("ui.workflowStage");
+      const workflowDirty = protectedKeys.has("ui.workflowStage");
       const shouldUpdateWorkflow =
         !workflowDirty &&
         (fullReplace || changedKeys.includes("ui.workflowStage"));
@@ -828,6 +1002,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
       future: [],
       dirty: false,
       pendingChangedKeys: [],
+      inFlightOps: {},
       syncStatus: "synced",
       recoveredFromLocal: false,
       activeConflict: null,

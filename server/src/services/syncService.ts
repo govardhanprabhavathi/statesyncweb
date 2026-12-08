@@ -197,10 +197,19 @@ export async function applySyncOperation(
 
   // Fast-forward: client is up to date with server revision
   if (params.baseRevision >= state.revision) {
+    const serverSnapshot: ClientStatePayload = {
+      widgets: state.widgets,
+      uiState: state.uiState,
+    };
+    const nextState = mergeNonOverlappingStates(
+      serverSnapshot,
+      cleanClient,
+      changedKeys
+    );
     const nextRevision = state.revision + 1;
     state.revision = nextRevision;
-    state.widgets = cleanClient.widgets;
-    state.uiState = cleanClient.uiState;
+    state.widgets = nextState.widgets;
+    state.uiState = nextState.uiState;
     state.sessionMeta = {
       lastDeviceId: params.deviceId,
       lastDeviceName: params.deviceName,
@@ -211,7 +220,7 @@ export async function applySyncOperation(
     await state.save();
 
     workspace.currentRevision = nextRevision;
-    workspace.widgetCount = cleanClient.widgets.length;
+    workspace.widgetCount = nextState.widgets.length;
     workspace.lastOpenedAt = new Date();
     workspace.lastModifiedByDeviceId = params.deviceId;
     await workspace.save();
@@ -225,7 +234,7 @@ export async function applySyncOperation(
       resultingRevision: nextRevision,
       opType: params.opType ?? "PATCH_STATE",
       changedKeys,
-      payload: { widgetCount: cleanClient.widgets.length },
+      payload: { widgetCount: nextState.widgets.length },
       status: "applied",
     });
 
@@ -239,8 +248,8 @@ export async function applySyncOperation(
         deviceId: params.deviceId,
         deviceName: params.deviceName,
         statePayload: {
-          widgets: cleanClient.widgets,
-          uiState: cleanClient.uiState,
+          widgets: nextState.widgets,
+          uiState: nextState.uiState,
         },
       });
     }

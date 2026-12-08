@@ -202,6 +202,8 @@ async function runTests() {
           workspaceId,
           deviceId: "dev-a",
           deviceName: "Device A",
+          sourceTabId: "tab-a",
+          liveSeq: 4,
           baseRevision: 2,
           clientState: { widgets: updatedWidgets, uiState: savedState.uiState },
           changedKeys: [`widget:${firstWidgetId}`],
@@ -215,6 +217,9 @@ async function runTests() {
     const broadcastPayload = await remoteReceived;
     assert.equal(broadcastPayload.state.revision, 3);
     assert.equal(broadcastPayload.state.widgets[0].title, "Updated via Socket A");
+    assert.equal(broadcastPayload.operationId, `op-sock-${suffix}`);
+    assert.equal(broadcastPayload.sourceTabId, "tab-a");
+    assert.equal(broadcastPayload.liveSeq, 4);
 
     // 7b. Instant live_patch relay between devices without waiting for DB persistence
     const livePatchReceived = new Promise((resolve) => {
@@ -230,10 +235,12 @@ async function runTests() {
       changedKeys: [`widget:${firstWidgetId}`],
       sourceDeviceId: "dev-a",
       sourceTabId: "tab-a",
+      liveSeq: 5,
     });
     const livePatchPayload = await livePatchReceived;
     assert.equal(livePatchPayload.widgets[0].title, "Live Patch Instant");
     assert.equal(livePatchPayload.sourceTabId, "tab-a");
+    assert.equal(livePatchPayload.liveSeq, 5);
 
     sockA.close();
     sockB.close();
@@ -304,6 +311,30 @@ async function runTests() {
     assert.equal(directJson.state.widgets[0].title, "Updated Directly B");
     assert.equal(directJson.state.widgets[1].title, "Auto-Merged Widget 2");
 
+    // 10b. Fast-forward ui.scrollY-only update must NOT overwrite widgets
+    const scrollOnlyRes = await fetch(`${baseUrl}/api/sync/operations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookieA },
+      body: JSON.stringify({
+        operationId: `op-scroll-${suffix}`,
+        workspaceId,
+        deviceId: "dev-a",
+        deviceName: "Device A",
+        baseRevision: 5,
+        clientState: {
+          widgets: savedState.widgets, // stale widget titles
+          uiState: { ...savedState.uiState, scrollY: 320 },
+        },
+        changedKeys: ["ui.scrollY"],
+      }),
+    });
+    assert.equal(scrollOnlyRes.status, 200);
+    const scrollOnlyJson = await scrollOnlyRes.json();
+    assert.equal(scrollOnlyJson.state.revision, 6);
+    assert.equal(scrollOnlyJson.state.uiState.scrollY, 320);
+    assert.equal(scrollOnlyJson.state.widgets[0].title, "Updated Directly B");
+    assert.equal(scrollOnlyJson.state.widgets[1].title, "Auto-Merged Widget 2");
+
     // 11. Manual snapshot & restore
     const snapRes = await fetch(
       `${baseUrl}/api/workspaces/${workspaceId}/snapshots`,
@@ -324,7 +355,7 @@ async function runTests() {
       }
     );
     assert.equal(restoreRes.status, 200);
-    assert.equal((await restoreRes.json()).state.revision, 6);
+    assert.equal((await restoreRes.json()).state.revision, 7);
 
     console.log("ALL_INTEGRATION_TESTS_PASSED (11/11)");
   } finally {
