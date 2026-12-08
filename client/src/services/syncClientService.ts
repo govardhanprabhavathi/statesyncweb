@@ -1,6 +1,6 @@
 import { io, type Socket } from "socket.io-client";
 import { db, getOrCreateLocalDevice, type LocalSyncQueueRow } from "@/database/db";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, getStoredAuthToken } from "@/lib/api";
 import { workspaceService } from "@/services/workspaceService";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import type {
@@ -391,13 +391,23 @@ class SyncClientService {
       return this.socket;
     }
 
+    const token = getStoredAuthToken();
+
     if (!this.socket) {
       this.socket = io(getSocketBaseUrl(), {
         withCredentials: true,
+        auth: token ? { token } : undefined,
         transports: ["websocket", "polling"],
         reconnection: true,
         reconnectionDelay: 1000,
         reconnectionDelayMax: 10000,
+      });
+
+      this.socket.on("connect_error", () => {
+        const latestToken = getStoredAuthToken();
+        if (this.socket && latestToken) {
+          this.socket.auth = { token: latestToken };
+        }
       });
 
       this.socket.on("connect", async () => {
@@ -500,6 +510,7 @@ class SyncClientService {
         }
       });
     } else if (!this.socket.connected) {
+      this.socket.auth = token ? { token } : {};
       this.socket.connect();
     }
 

@@ -69,7 +69,10 @@ async function runTests() {
     });
     assert.equal(regA.status, 201);
     const cookieA = regA.headers.get("set-cookie").split(";")[0];
-    userAId = (await regA.json()).user.id;
+    const regAJson = await regA.json();
+    userAId = regAJson.user.id;
+    const tokenA = regAJson.token;
+    assert.ok(tokenA, "register should return token for Bearer fallback");
 
     const regB = await fetch(`${baseUrl}/api/auth/register`, {
       method: "POST",
@@ -99,6 +102,13 @@ async function runTests() {
       headers: { Cookie: cookieB },
     });
     assert.equal(unauthRead.status, 404);
+
+    // 4b. Bearer-token auth (no cookie, simulating iPad/Safari ITP) lists workspaces & devices
+    const bearerWsRes = await fetch(`${baseUrl}/api/workspaces`, {
+      headers: { Authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(bearerWsRes.status, 200);
+    assert.equal((await bearerWsRes.json()).workspaces.length, 1);
 
     // 5. Credential sanitization check in recoverable state
     const saveStateRes = await fetch(
@@ -151,7 +161,7 @@ async function runTests() {
     });
     const sockB = ioClient(baseUrl, {
       transports: ["websocket"],
-      extraHeaders: { Cookie: cookieA },
+      auth: { token: tokenA },
     });
 
     await Promise.all([

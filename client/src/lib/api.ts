@@ -4,6 +4,38 @@ const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
   "http://localhost:5000/api";
 
+const AUTH_TOKEN_STORAGE_KEY = "statesync_auth_token";
+let memoryAuthToken: string | null = null;
+
+export function getStoredAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || memoryAuthToken;
+  } catch {
+    return memoryAuthToken;
+  }
+}
+
+export function setStoredAuthToken(token: string): void {
+  memoryAuthToken = token;
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignore storage restriction (e.g., Safari private browsing quota)
+  }
+}
+
+export function clearStoredAuthToken(): void {
+  memoryAuthToken = null;
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage error
+  }
+}
+
 export class ApiClientError extends Error {
   public readonly status: number;
   public readonly code: string;
@@ -33,6 +65,7 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const { body, headers, ...rest } = options;
   const url = `${API_BASE_URL}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
+  const storedToken = getStoredAuthToken();
 
   let response: Response;
   try {
@@ -41,6 +74,7 @@ export async function apiRequest<T>(
       credentials: "include",
       headers: {
         "Content-Type": "application/json",
+        ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
         ...headers,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -60,6 +94,9 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
+    if (response.status === 401 && endpoint.startsWith("/auth/me")) {
+      clearStoredAuthToken();
+    }
     const errPayload = data as Partial<ApiErrorResponse> | null;
     const message =
       errPayload?.error?.message ??

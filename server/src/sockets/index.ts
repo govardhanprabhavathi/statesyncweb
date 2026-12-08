@@ -2,11 +2,16 @@ import http from "http";
 import { Server, Socket } from "socket.io";
 import { isDatabaseConnected } from "../config/database";
 import { env } from "../config/environment";
+import { getFormattedUserDevices } from "../controllers/deviceController";
 import { Device } from "../models/Device";
 import { User, PublicUser } from "../models/User";
 import { Workspace } from "../models/Workspace";
 import { applySyncOperation, ClientStatePayload } from "../services/syncService";
-import { AUTH_COOKIE_NAME, verifyAuthToken } from "../utils/token";
+import {
+  AUTH_COOKIE_NAME,
+  extractBearerToken,
+  verifyAuthToken,
+} from "../utils/token";
 import { emitWorkspacesUpdated, setSocketServer } from "./ioRegistry";
 
 interface AuthenticatedSocket extends Socket {
@@ -45,9 +50,18 @@ export function initializeSocketServer(httpServer: http.Server): Server {
   io.use(async (socket, next) => {
     try {
       const rawCookies = parseCookies(socket.handshake.headers.cookie);
-      const token = rawCookies[AUTH_COOKIE_NAME];
+      const authToken =
+        typeof socket.handshake.auth?.token === "string"
+          ? socket.handshake.auth.token.trim()
+          : null;
+      const bearerToken = extractBearerToken(
+        typeof socket.handshake.headers.authorization === "string"
+          ? socket.handshake.headers.authorization
+          : undefined
+      );
+      const token = rawCookies[AUTH_COOKIE_NAME] || authToken || bearerToken;
       if (!token) {
-        return next(new Error("Unauthorized: Missing authentication cookie"));
+        return next(new Error("Unauthorized: Missing authentication token"));
       }
 
       const payload = verifyAuthToken(token);
@@ -125,9 +139,7 @@ export function initializeSocketServer(httpServer: http.Server): Server {
             { upsert: true, returnDocument: "after" }
           );
 
-          const devices = await Device.find({ userId: user.id })
-            .sort({ lastSeenAt: -1 })
-            .lean();
+          const devices = await getFormattedUserDevices(user.id);
           io.to(userRoom).emit("devices:updated", { devices });
           ack?.({ ok: true });
         } catch (error) {
@@ -168,9 +180,7 @@ export function initializeSocketServer(httpServer: http.Server): Server {
                 status: "online",
               }
             );
-            const devices = await Device.find({ userId: user.id })
-              .sort({ lastSeenAt: -1 })
-              .lean();
+            const devices = await getFormattedUserDevices(user.id);
             io.to(userRoom).emit("devices:updated", { devices });
           }
 
@@ -322,9 +332,7 @@ export function initializeSocketServer(httpServer: http.Server): Server {
               lastSeenAt: new Date(),
             }
           );
-          const devices = await Device.find({ userId: user.id })
-            .sort({ lastSeenAt: -1 })
-            .lean();
+          const devices = await getFormattedUserDevices(user.id);
           io.to(userRoom).emit("devices:updated", { devices });
         }
       } catch {

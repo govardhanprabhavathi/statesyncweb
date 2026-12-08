@@ -12,7 +12,9 @@ import {
 import { HoldButton } from "@/components/ui/HoldButton";
 import { CardGridSkeleton } from "@/components/ui/Skeleton";
 import { getOrCreateLocalDevice } from "@/database/db";
+import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { syncClientService } from "@/services/syncClientService";
 import { workspaceService } from "@/services/workspaceService";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import type { DeviceRecord } from "@/types/workspace";
@@ -22,9 +24,13 @@ function DevicesContent() {
   const setLiveDevices = useWorkspaceStore((s) => s.setDevices);
   const [currentDeviceKey, setCurrentDeviceKey] = useState<string>("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const loadDevices = useCallback(async () => {
-    setLoading(true);
+  const loadDevices = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const localDev = await getOrCreateLocalDevice();
       setCurrentDeviceKey(localDev.deviceKey);
@@ -35,8 +41,15 @@ function DevicesContent() {
       });
       const res = await workspaceService.listDevices();
       setLiveDevices(res.devices);
+      if (silent) setError(null);
+    } catch (err) {
+      if (!silent) {
+        setError(
+          err instanceof ApiClientError ? err.message : "Failed to load devices"
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [setLiveDevices]);
 
@@ -54,14 +67,35 @@ function DevicesContent() {
         });
         const res = await workspaceService.listDevices();
         if (active) setLiveDevices(res.devices);
+      } catch (err) {
+        if (active) {
+          setError(
+            err instanceof ApiClientError ? err.message : "Failed to load devices"
+          );
+        }
       } finally {
         if (active) setLoading(false);
       }
     })();
+
+    const handleResume = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        void loadDevices(true);
+      }
+    };
+    const unsubReconnect = syncClientService.onReconnect(() => {
+      void loadDevices(true);
+    });
+    window.addEventListener("focus", handleResume);
+    document.addEventListener("visibilitychange", handleResume);
+
     return () => {
       active = false;
+      unsubReconnect();
+      window.removeEventListener("focus", handleResume);
+      document.removeEventListener("visibilitychange", handleResume);
     };
-  }, [setLiveDevices]);
+  }, [setLiveDevices, loadDevices]);
 
   const handleDelete = async (id: string) => {
     await workspaceService.deleteDevice(id);
@@ -88,6 +122,12 @@ function DevicesContent() {
           </Button>
         }
       />
+
+      {error && (
+        <div className="rounded-2xl border border-[#e5484d]/30 bg-[#e5484d]/10 px-4 py-3 text-sm text-[#e5484d]">
+          {error}
+        </div>
+      )}
 
       {loading && liveDevices.length === 0 ? (
         <CardGridSkeleton count={2} columns="grid-cols-1 md:grid-cols-2" />

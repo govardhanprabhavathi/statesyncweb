@@ -4,6 +4,18 @@ import { env } from "../config/environment";
 
 export const AUTH_COOKIE_NAME = "statesync_token";
 
+export function extractBearerToken(
+  authorizationHeader: string | undefined
+): string | null {
+  if (!authorizationHeader || typeof authorizationHeader !== "string") {
+    return null;
+  }
+  const trimmed = authorizationHeader.trim();
+  if (!trimmed.toLowerCase().startsWith("bearer ")) return null;
+  const token = trimmed.slice(7).trim();
+  return token || null;
+}
+
 export interface AuthTokenPayload {
   userId: string;
   email: string;

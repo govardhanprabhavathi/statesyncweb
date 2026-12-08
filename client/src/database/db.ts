@@ -87,11 +87,19 @@ function detectBrowserName(): string {
 function detectPlatformName(): string {
   if (typeof navigator === "undefined") return "Web";
   const ua = navigator.userAgent;
+  if (
+    ua.includes("iPad") ||
+    (ua.includes("Macintosh") &&
+      typeof navigator.maxTouchPoints === "number" &&
+      navigator.maxTouchPoints > 1)
+  ) {
+    return "iPadOS";
+  }
+  if (ua.includes("iPhone")) return "iOS";
+  if (ua.includes("Android")) return "Android";
   if (ua.includes("Windows")) return "Windows";
   if (ua.includes("Mac OS")) return "macOS";
   if (ua.includes("Linux")) return "Linux";
-  if (ua.includes("Android")) return "Android";
-  if (ua.includes("iPhone") || ua.includes("iPad")) return "iOS";
   return "Web";
 }
 
@@ -118,9 +126,18 @@ export async function getOrCreateLocalDevice(): Promise<LocalDeviceIdentity> {
   const existingName = await db.deviceMeta.get("deviceName");
 
   if (existingKey?.value) {
+    const resolvedName =
+      platform === "iPadOS" &&
+      existingName?.value &&
+      existingName.value.endsWith(" on macOS")
+        ? defaultName
+        : existingName?.value || defaultName;
+    if (resolvedName !== existingName?.value) {
+      await db.deviceMeta.put({ key: "deviceName", value: resolvedName });
+    }
     return {
       deviceKey: existingKey.value,
-      name: existingName?.value || defaultName,
+      name: resolvedName,
       platform,
     };
   }

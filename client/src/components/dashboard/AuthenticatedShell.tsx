@@ -27,8 +27,10 @@ import {
   MetallicShimmerLayers,
 } from "@/components/ui/MetallicShimmer";
 import { useAuth } from "@/hooks/useAuth";
+import { getOrCreateLocalDevice } from "@/database/db";
 import { cn } from "@/lib/utils";
 import { syncClientService } from "@/services/syncClientService";
+import { workspaceService } from "@/services/workspaceService";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 
 interface NavGroup {
@@ -81,6 +83,15 @@ function ShellInner({ children }: { children: React.ReactNode }) {
     if (!user) return;
     syncClientService.connect();
     void syncClientService.refreshQueueCount(user.id);
+    void getOrCreateLocalDevice()
+      .then((dev) =>
+        workspaceService.registerDevice({
+          deviceKey: dev.deviceKey,
+          name: dev.name,
+          platform: dev.platform,
+        })
+      )
+      .catch(() => undefined);
   }, [user]);
 
   const initials = useMemo(() => {

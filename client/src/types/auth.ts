@@ -20,6 +20,7 @@ export interface LoginInput {
 export interface AuthResponse {
   success: boolean;
   user: User;
+  token?: string;
 }
 
 export interface LogoutResponse {

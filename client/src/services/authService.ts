@@ -1,4 +1,8 @@
-import { apiRequest } from "@/lib/api";
+import {
+  apiRequest,
+  clearStoredAuthToken,
+  setStoredAuthToken,
+} from "@/lib/api";
 import type {
   AuthResponse,
   HealthResponse,
@@ -8,24 +12,32 @@ import type {
 } from "@/types/auth";
 
 export const authService = {
-  register(input: RegisterInput): Promise<AuthResponse> {
-    return apiRequest<AuthResponse>("/auth/register", {
+  async register(input: RegisterInput): Promise<AuthResponse> {
+    const res = await apiRequest<AuthResponse>("/auth/register", {
       method: "POST",
       body: input,
     });
+    if (res.token) setStoredAuthToken(res.token);
+    return res;
   },
 
-  login(input: LoginInput): Promise<AuthResponse> {
-    return apiRequest<AuthResponse>("/auth/login", {
+  async login(input: LoginInput): Promise<AuthResponse> {
+    const res = await apiRequest<AuthResponse>("/auth/login", {
       method: "POST",
       body: input,
     });
+    if (res.token) setStoredAuthToken(res.token);
+    return res;
   },
 
-  logout(): Promise<LogoutResponse> {
-    return apiRequest<LogoutResponse>("/auth/logout", {
-      method: "POST",
-    });
+  async logout(): Promise<LogoutResponse> {
+    try {
+      return await apiRequest<LogoutResponse>("/auth/logout", {
+        method: "POST",
+      });
+    } finally {
+      clearStoredAuthToken();
+    }
   },
 
   getMe(): Promise<AuthResponse> {

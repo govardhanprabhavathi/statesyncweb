@@ -2,7 +2,11 @@ import { NextFunction, Request, Response } from "express";
 import { isDatabaseConnected } from "../config/database";
 import { User } from "../models/User";
 import { ApiError } from "../utils/ApiError";
-import { AUTH_COOKIE_NAME, verifyAuthToken } from "../utils/token";
+import {
+  AUTH_COOKIE_NAME,
+  extractBearerToken,
+  verifyAuthToken,
+} from "../utils/token";
 
 export async function requireAuth(
   req: Request,
@@ -10,7 +14,9 @@ export async function requireAuth(
   next: NextFunction
 ): Promise<void> {
   try {
-    const token = req.cookies?.[AUTH_COOKIE_NAME];
+    const token =
+      req.cookies?.[AUTH_COOKIE_NAME] ||
+      extractBearerToken(req.headers.authorization);
     if (!token || typeof token !== "string") {
       throw ApiError.unauthorized("Authentication required");
     }

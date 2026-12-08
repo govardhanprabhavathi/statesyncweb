@@ -79,6 +79,7 @@ export async function register(
     res.status(201).json({
       success: true,
       user: user.toPublicJSON(),
+      token,
     });
   } catch (error) {
     next(error);
@@ -116,6 +117,7 @@ export async function login(
     res.status(200).json({
       success: true,
       user: user.toPublicJSON(),
+      token,
     });
   } catch (error) {
     next(error);

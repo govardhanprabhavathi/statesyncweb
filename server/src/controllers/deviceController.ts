@@ -13,6 +13,17 @@ const registerDeviceSchema = z.object({
   activeWorkspaceId: z.string().nullable().optional(),
 });
 
+export async function getFormattedUserDevices(userId: string) {
+  const devices = await Device.find({ userId })
+    .sort({ lastSeenAt: -1 })
+    .populate("activeWorkspaceId", "name")
+    .lean();
+  return devices.map((d) => ({
+    ...d,
+    id: d._id.toString(),
+  }));
+}
+
 export async function listDevices(
   req: Request,
   res: Response,
@@ -21,17 +32,11 @@ export async function listDevices(
   try {
     if (!req.user) throw ApiError.unauthorized();
 
-    const devices = await Device.find({ userId: req.user.id })
-      .sort({ lastSeenAt: -1 })
-      .populate("activeWorkspaceId", "name")
-      .lean();
+    const devices = await getFormattedUserDevices(req.user.id);
 
     res.status(200).json({
       success: true,
-      devices: devices.map((d) => ({
-        ...d,
-        id: d._id.toString(),
-      })),
+      devices,
     });
   } catch (error) {
     next(error);
@@ -76,9 +81,7 @@ export async function registerDevice(
 
     const io = getSocketServer();
     if (io) {
-      const devices = await Device.find({ userId: req.user.id })
-        .sort({ lastSeenAt: -1 })
-        .lean();
+      const devices = await getFormattedUserDevices(req.user.id);
       io.to(`user:${req.user.id}`).emit("devices:updated", { devices });
     }
 
@@ -116,9 +119,7 @@ export async function deleteDevice(
 
     const io = getSocketServer();
     if (io) {
-      const devices = await Device.find({ userId: req.user.id })
-        .sort({ lastSeenAt: -1 })
-        .lean();
+      const devices = await getFormattedUserDevices(req.user.id);
       io.to(`user:${req.user.id}`).emit("devices:updated", { devices });
     }
 
