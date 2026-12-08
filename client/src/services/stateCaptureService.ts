@@ -20,15 +20,22 @@ class StateCaptureService {
       if (state.localMutationSeq === this.lastCapturedSeq) return;
       this.lastCapturedSeq = state.localMutationSeq;
 
+      syncClientService.emitLivePatch(
+        state.workspaceId,
+        state.widgets,
+        state.uiState,
+        state.pendingChangedKeys
+      );
+
       if (this.localSaveTimer) clearTimeout(this.localSaveTimer);
       this.localSaveTimer = setTimeout(() => {
         void this.persistLocalState();
-      }, 280);
+      }, 250);
 
       if (this.remoteSyncTimer) clearTimeout(this.remoteSyncTimer);
       this.remoteSyncTimer = setTimeout(() => {
         void this.enqueueRemoteSync();
-      }, 750);
+      }, 350);
     });
 
     const handlePageHide = () => {
@@ -66,6 +73,10 @@ class StateCaptureService {
   }
 
   public stopCapture(): void {
+    const state = useWorkspaceStore.getState();
+    if (state.workspaceId && state.ownerId && state.dirty && !state.activeConflict) {
+      void this.enqueueRemoteSync();
+    }
     if (this.unsubscribe) {
       this.unsubscribe();
       this.unsubscribe = null;
@@ -120,6 +131,7 @@ class StateCaptureService {
         : `op-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
     const changedKeys = [...state.pendingChangedKeys];
+    const mutationSeq = state.localMutationSeq;
     state.clearChangedKeys();
 
     await db.syncQueue.add({
@@ -134,6 +146,8 @@ class StateCaptureService {
         uiState: structuredClone(state.uiState),
       },
       changedKeys,
+      mutationSeq,
+      sourceTabId: syncClientService.getTabId(),
       status: "pending",
       createdAt: new Date().toISOString(),
     });

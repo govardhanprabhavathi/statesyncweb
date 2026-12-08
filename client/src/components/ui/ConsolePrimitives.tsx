@@ -13,14 +13,18 @@ export function PageHeader({
   return (
     <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-6 border-b border-white/[0.08]">
       <div className="space-y-1">
-        <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.02em] text-[#ededed]">
+        <h1 className="font-reference-serif text-3xl sm:text-[34px] leading-[1.08] font-normal tracking-[-0.025em] text-white">
           {title}
         </h1>
         {description && (
-          <p className="text-sm text-[#a1a1a6] max-w-2xl">{description}</p>
+          <p className="text-sm text-white/60 max-w-2xl">{description}</p>
         )}
       </div>
-      {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+      {actions && (
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0 max-w-full">
+          {actions}
+        </div>
+      )}
     </div>
   );
 }
@@ -35,7 +39,7 @@ export function SurfaceCard({
   return (
     <section
       className={cn(
-        "rounded-xl border border-white/[0.08] bg-[#19191b] p-5 sm:p-6",
+        "rounded-2xl border border-white/[0.1] bg-[#080a0f]/80 backdrop-blur-xl p-5 sm:p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]",
         className
       )}
     >
@@ -54,12 +58,14 @@ export function StatCard({
   meta: string;
 }) {
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-[#19191b] p-5 flex flex-col justify-between gap-3">
-      <span className="text-[13px] font-normal text-[#a1a1a6]">{label}</span>
-      <span className="text-[28px] leading-none font-medium tabular-nums text-[#ededed]">
+    <div className="rounded-2xl border border-white/[0.1] bg-[#080a0f]/80 backdrop-blur-xl p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] flex flex-col justify-between gap-3">
+      <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-white/45">
+        {label}
+      </span>
+      <span className="font-reference-serif text-[34px] leading-none font-normal tabular-nums text-white">
         {value}
       </span>
-      <span className="text-xs text-[#85858b]">{meta}</span>
+      <span className="text-xs text-white/55">{meta}</span>
     </div>
   );
 }
@@ -82,12 +88,12 @@ export function StatusDot({
           ? "bg-[#e5484d]"
           : tone === "accent"
             ? "bg-[#3b82f6]"
-            : "bg-[#85858b]";
+            : "bg-[#6e6e73]";
 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-2 text-xs text-[#a1a1a6]",
+        "inline-flex items-center gap-2 text-xs text-[#a8a8a8]",
         mono && "font-mono"
       )}
     >
@@ -107,9 +113,9 @@ export function EmptyPanel({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-dashed border-white/[0.08] bg-[#141415] px-6 py-10 text-center space-y-2">
-      <p className="text-sm font-medium text-[#ededed]">{title}</p>
-      <p className="text-xs text-[#85858b] max-w-md mx-auto">{description}</p>
+    <div className="rounded-2xl border border-dashed border-white/[0.12] bg-white/[0.02] px-6 py-10 text-center space-y-2">
+      <p className="text-sm font-medium text-white">{title}</p>
+      <p className="text-xs text-white/55 max-w-md mx-auto">{description}</p>
       {action && <div className="pt-2">{action}</div>}
     </div>
   );

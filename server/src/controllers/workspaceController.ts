@@ -8,7 +8,7 @@ import { Workspace } from "../models/Workspace";
 import { WorkspaceState } from "../models/WorkspaceState";
 import { sanitizeUnsavedInputs } from "../services/syncService";
 import { createInitialWorkspaceState } from "../services/workspaceTemplates";
-import { getSocketServer } from "../sockets/ioRegistry";
+import { emitWorkspacesUpdated, getSocketServer } from "../sockets/ioRegistry";
 import { ApiError } from "../utils/ApiError";
 
 const createWorkspaceSchema = z.object({
@@ -60,6 +60,7 @@ const saveStateSchema = z.object({
   }),
   deviceId: z.string().optional(),
   deviceName: z.string().optional(),
+  sourceTabId: z.string().optional(),
 });
 
 export async function listWorkspaces(
@@ -169,6 +170,8 @@ export async function createWorkspace(
       },
     });
 
+    emitWorkspacesUpdated(req.user.id, "created", workspace._id.toString());
+
     res.status(201).json({
       success: true,
       workspace: {
@@ -265,6 +268,8 @@ export async function updateWorkspace(
       throw ApiError.notFound("Workspace not found");
     }
 
+    emitWorkspacesUpdated(req.user.id, "updated", workspace._id.toString());
+
     res.status(200).json({
       success: true,
       workspace: {
@@ -303,6 +308,8 @@ export async function deleteWorkspace(
       SyncOperation.deleteMany({ workspaceId: workspace._id, ownerId: req.user.id }),
       ConflictRecord.deleteMany({ workspaceId: workspace._id, ownerId: req.user.id }),
     ]);
+
+    emitWorkspacesUpdated(req.user.id, "deleted", workspace._id.toString());
 
     res.status(200).json({
       success: true,
@@ -367,9 +374,11 @@ export async function saveWorkspaceStateDirect(
         workspaceId: id,
         state,
         sourceDeviceId: parsed.deviceId ?? null,
+        sourceTabId: parsed.sourceTabId ?? null,
         outcome: "applied",
       });
     }
+    emitWorkspacesUpdated(req.user.id, "updated", id);
 
     res.status(200).json({
       success: true,

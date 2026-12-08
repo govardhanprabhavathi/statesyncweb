@@ -4,7 +4,7 @@ import {
   applySyncOperation,
   ClientStatePayload,
 } from "../services/syncService";
-import { getSocketServer } from "../sockets/ioRegistry";
+import { emitWorkspacesUpdated, getSocketServer } from "../sockets/ioRegistry";
 import { ApiError } from "../utils/ApiError";
 
 const statePayloadSchema = z.object({
@@ -35,6 +35,7 @@ const singleOpSchema = z.object({
   baseRevision: z.number().int().min(0),
   clientState: statePayloadSchema,
   changedKeys: z.array(z.string()).optional().default([]),
+  sourceTabId: z.string().trim().max(160).optional(),
 });
 
 const replaySchema = z.object({
@@ -88,9 +89,11 @@ export async function pushSyncOperation(
         workspaceId: data.workspaceId,
         state: result.state,
         sourceDeviceId: data.deviceId,
+        sourceTabId: data.sourceTabId ?? null,
         outcome: result.outcome,
         autoMergedFields: result.autoMergedFields,
       });
+      emitWorkspacesUpdated(req.user.id, "updated", data.workspaceId);
     }
 
     res.status(200).json({
@@ -163,8 +166,10 @@ export async function replaySyncOperations(
           workspaceId: op.workspaceId,
           state: result.state,
           sourceDeviceId: op.deviceId,
+          sourceTabId: op.sourceTabId ?? null,
           outcome: result.outcome,
         });
+        emitWorkspacesUpdated(req.user.id, "updated", op.workspaceId);
       }
 
       results.push({

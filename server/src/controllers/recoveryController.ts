@@ -10,7 +10,7 @@ import {
   ClientStatePayload,
   resolveWorkspaceConflict,
 } from "../services/syncService";
-import { getSocketServer } from "../sockets/ioRegistry";
+import { emitWorkspacesUpdated, getSocketServer } from "../sockets/ioRegistry";
 import { ApiError } from "../utils/ApiError";
 
 const createSnapshotSchema = z.object({
@@ -248,9 +248,11 @@ export async function restoreSnapshot(
         workspaceId: id,
         state,
         sourceDeviceId: "recovery-center",
+        sourceTabId: null,
         outcome: "applied",
       });
     }
+    emitWorkspacesUpdated(req.user.id, "updated", id);
 
     res.status(200).json({
       success: true,
@@ -405,12 +407,14 @@ export async function resolveConflictHandler(
         workspaceId: wsId,
         state,
         sourceDeviceId: "conflict-resolver",
+        sourceTabId: null,
         outcome: "applied",
       });
       io.to(`user:${req.user.id}`).emit("sync:conflict_resolved", {
         conflictId,
         workspaceId: wsId,
       });
+      emitWorkspacesUpdated(req.user.id, "updated", wsId);
     }
 
     res.status(200).json({

@@ -1,40 +1,41 @@
 import Link from "next/link";
-import { BrandLogo } from "@/components/ui/BrandLogo";
 
 export function LandingFooter() {
   return (
-    <footer className="border-t border-[#111827]/[0.08] bg-[#f5f7fa]">
-      <div className="mx-auto max-w-7xl px-6 py-12 lg:px-8">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-8">
-          <div className="space-y-2">
-            <BrandLogo href="/" variant="light" />
-            <p className="max-w-sm text-sm text-[#4b5565]">
-              Your workspace. Your progress. Anywhere.
-            </p>
-          </div>
+    <footer className="bg-black">
+      <div className="mx-auto max-w-7xl px-6 py-10 lg:px-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-xs">
+        <p className="text-white/50">
+          <span className="font-medium text-white">StateSync Studio.</span>{" "}
+          Your workspace. Your progress. Anywhere.
+        </p>
 
-          <div className="flex flex-wrap gap-6 text-sm text-[#4b5565]">
-            <a href="#overview" className="hover:text-[#111827]">
-              Overview
-            </a>
-            <a href="#how-it-works" className="hover:text-[#111827]">
-              Workflow
-            </a>
-            <a href="#capabilities" className="hover:text-[#111827]">
-              Capabilities
-            </a>
-            <Link href="/login" className="hover:text-[#111827]">
-              Sign in
-            </Link>
-            <Link href="/register" className="hover:text-[#111827]">
-              Register
-            </Link>
-          </div>
-        </div>
-
-        <div className="mt-8 border-t border-[#111827]/[0.08] pt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-[#6b7487]">
-          <p>&copy; 2026 StateSync Studio</p>
-          <p>Next.js &middot; Express &middot; MongoDB Atlas &middot; Socket.IO &middot; IndexedDB</p>
+        <div className="flex flex-wrap items-center gap-6 font-mono text-white/45">
+          <a href="#findings" className="transition-colors hover:text-white">
+            Guarantees
+          </a>
+          <a href="#workflow" className="transition-colors hover:text-white">
+            Workspace
+          </a>
+          <a href="#capabilities" className="transition-colors hover:text-white">
+            Capabilities
+          </a>
+          <Link href="/login" className="transition-colors hover:text-white">
+            Sign in
+          </Link>
+          <Link href="/register" className="transition-colors hover:text-white">
+            Register
+          </Link>
+          <span className="text-white/20" aria-hidden="true">
+            ·
+          </span>
+          <a
+            href="https://www.pixcross.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="transition-colors hover:text-white"
+          >
+            Made by Pixcross
+          </a>
         </div>
       </div>
     </footer>

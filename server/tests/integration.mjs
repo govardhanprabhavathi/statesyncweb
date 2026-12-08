@@ -216,6 +216,25 @@ async function runTests() {
     assert.equal(broadcastPayload.state.revision, 3);
     assert.equal(broadcastPayload.state.widgets[0].title, "Updated via Socket A");
 
+    // 7b. Instant live_patch relay between devices without waiting for DB persistence
+    const livePatchReceived = new Promise((resolve) => {
+      sockB.once("workspace:live_patch", (payload) => resolve(payload));
+    });
+    const livePatchedWidgets = updatedWidgets.map((w, idx) =>
+      idx === 0 ? { ...w, title: "Live Patch Instant" } : w
+    );
+    sockA.emit("workspace:live_patch", {
+      workspaceId,
+      widgets: livePatchedWidgets,
+      uiState: savedState.uiState,
+      changedKeys: [`widget:${firstWidgetId}`],
+      sourceDeviceId: "dev-a",
+      sourceTabId: "tab-a",
+    });
+    const livePatchPayload = await livePatchReceived;
+    assert.equal(livePatchPayload.widgets[0].title, "Live Patch Instant");
+    assert.equal(livePatchPayload.sourceTabId, "tab-a");
+
     sockA.close();
     sockB.close();
 
@@ -261,40 +280,29 @@ async function runTests() {
     assert.equal(autoMergeJson.state.widgets[0].title, "Updated via Socket A");
     assert.equal(autoMergeJson.state.widgets[1].title, "Auto-Merged Widget 2");
 
-    // 10. Conflict detection & resolution (Device B edits first widget from stale rev 2)
-    const conflictingWidgets = savedState.widgets.map((w) =>
-      w.id === firstWidgetId ? { ...w, title: "Conflicting Title B" } : w
+    // 10. Direct conflict-free LWW application (Device B edits first widget from stale rev 2 without 409)
+    const directWidgets = savedState.widgets.map((w) =>
+      w.id === firstWidgetId ? { ...w, title: "Updated Directly B" } : w
     );
-    const conflictRes = await fetch(`${baseUrl}/api/sync/operations`, {
+    const directRes = await fetch(`${baseUrl}/api/sync/operations`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cookieA },
       body: JSON.stringify({
-        operationId: `op-conflict-${suffix}`,
+        operationId: `op-direct-${suffix}`,
         workspaceId,
         deviceId: "dev-b",
         deviceName: "Device B",
         baseRevision: 2,
-        clientState: { widgets: conflictingWidgets, uiState: savedState.uiState },
+        clientState: { widgets: directWidgets, uiState: savedState.uiState },
         changedKeys: [`widget:${firstWidgetId}`],
       }),
     });
-    assert.equal(conflictRes.status, 409);
-    const conflictJson = await conflictRes.json();
-    assert.equal(conflictJson.outcome, "conflict");
-    const conflictId = conflictJson.conflict._id;
-
-    const resolveRes = await fetch(
-      `${baseUrl}/api/conflicts/${conflictId}/resolve`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Cookie: cookieA },
-        body: JSON.stringify({ strategy: "keep_local" }),
-      }
-    );
-    assert.equal(resolveRes.status, 200);
-    const resolvedJson = await resolveRes.json();
-    assert.equal(resolvedJson.state.revision, 5);
-    assert.equal(resolvedJson.state.widgets[0].title, "Conflicting Title B");
+    assert.equal(directRes.status, 200);
+    const directJson = await directRes.json();
+    assert.equal(directJson.outcome, "auto_merged");
+    assert.equal(directJson.state.revision, 5);
+    assert.equal(directJson.state.widgets[0].title, "Updated Directly B");
+    assert.equal(directJson.state.widgets[1].title, "Auto-Merged Widget 2");
 
     // 11. Manual snapshot & restore
     const snapRes = await fetch(

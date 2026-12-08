@@ -12,7 +12,9 @@ import {
   StatusDot,
   SurfaceCard,
 } from "@/components/ui/ConsolePrimitives";
+import { CardGridSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { authService } from "@/services/authService";
+import { syncClientService } from "@/services/syncClientService";
 import { workspaceService } from "@/services/workspaceService";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import type { HealthResponse } from "@/types/auth";
@@ -32,8 +34,8 @@ function OverviewContent() {
   const [snapshots, setSnapshots] = useState<StateHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const loadOverview = useCallback(async () => {
-    setLoading(true);
+  const loadOverview = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [healthRes, wsRes, devRes, confRes, histRes] =
         await Promise.allSettled([
@@ -52,7 +54,7 @@ function OverviewContent() {
       if (histRes.status === "fulfilled")
         setSnapshots(histRes.value.snapshots.slice(0, 5));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -79,10 +81,28 @@ function OverviewContent() {
         if (active) setLoading(false);
       });
 
+    const unsubscribe = syncClientService.onWorkspacesUpdated(() => {
+      void loadOverview(true);
+    });
+
+    const handleResumeSync = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        void loadOverview(true);
+      }
+    };
+
+    window.addEventListener("focus", handleResumeSync);
+    document.addEventListener("visibilitychange", handleResumeSync);
+    const intervalId = window.setInterval(handleResumeSync, 5000);
+
     return () => {
       active = false;
+      unsubscribe();
+      window.removeEventListener("focus", handleResumeSync);
+      document.removeEventListener("visibilitychange", handleResumeSync);
+      window.clearInterval(intervalId);
     };
-  }, []);
+  }, [loadOverview]);
 
   const latestWorkspace = workspaces[0] ?? null;
   const onlineDevicesCount = devices.filter((d) => d.status === "online").length;
@@ -91,7 +111,7 @@ function OverviewContent() {
     <div className="space-y-6">
       <PageHeader
         title="Workspace overview"
-        description="Live summary of your saved workspaces, connected devices, offline queue, and recent snapshots"
+        description="Live summary of your workspaces, connected devices, offline queue, and recent snapshots"
         actions={
           <>
             <StatusDot
@@ -118,63 +138,81 @@ function OverviewContent() {
         }
       />
 
-      {/* Metrics */}
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard
-          label="Workspaces"
-          value={workspaces.length}
-          meta="Stored in MongoDB Atlas"
-        />
-        <StatCard
-          label="Connected devices"
-          value={`${onlineDevicesCount} / ${devices.length}`}
-          meta="Online vs registered"
-        />
-        <StatCard
-          label="Offline queue"
-          value={pendingQueueCount}
-          meta="Pending IndexedDB operations"
-        />
-        <StatCard
-          label="Open conflicts"
-          value={openConflicts.length}
-          meta={
-            openConflicts.length > 0
-              ? "Requires manual review"
-              : "All revisions aligned"
-          }
-        />
+        {loading ? (
+          Array.from({ length: 4 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="rounded-2xl border border-white/[0.1] bg-[#080a0f]/80 backdrop-blur-xl p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] flex flex-col justify-between gap-3"
+            >
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-8 w-16" />
+              <Skeleton className="h-3 w-32" />
+            </div>
+          ))
+        ) : (
+          <>
+            <StatCard
+              label="Workspaces"
+              value={workspaces.length}
+              meta="Stored in MongoDB Atlas"
+            />
+            <StatCard
+              label="Connected devices"
+              value={`${onlineDevicesCount} / ${devices.length}`}
+              meta="Online vs registered"
+            />
+            <StatCard
+              label="Offline queue"
+              value={pendingQueueCount}
+              meta="Pending IndexedDB operations"
+            />
+            <StatCard
+              label="Open conflicts"
+              value={openConflicts.length}
+              meta={
+                openConflicts.length > 0
+                  ? "Requires manual review"
+                  : "All revisions aligned"
+              }
+            />
+          </>
+        )}
       </section>
 
-      {/* Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-8 space-y-6">
           <SurfaceCard className="space-y-4">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h2 className="text-base font-medium text-[#ededed]">
+            <div className="flex flex-wrap items-start sm:items-center justify-between gap-3 sm:gap-4">
+              <div className="min-w-0">
+                <h2 className="text-base font-medium text-white">
                   Recent workspaces
                 </h2>
-                <p className="text-xs text-[#85858b]">
+                <p className="text-xs text-[#8e8e93]">
                   Open any workspace to restore its layout and draft inputs
                 </p>
               </div>
               <Link
                 href="/dashboard/workspaces"
-                className="inline-flex h-8 items-center rounded-lg bg-[#ededed] px-3 text-xs font-medium text-[#141415] hover:bg-white transition-colors duration-150"
+                className="inline-flex h-8 items-center whitespace-nowrap shrink-0 rounded-full bg-white px-3 sm:px-3.5 text-[11px] sm:text-xs font-medium text-[#0a0a0a] hover:bg-[#ededed] transition-colors duration-150"
               >
                 Manage workspaces
               </Link>
             </div>
 
-            {workspaces.length === 0 ? (
+            {loading ? (
+              <CardGridSkeleton
+                count={2}
+                columns="grid-cols-1 sm:grid-cols-2"
+              />
+            ) : workspaces.length === 0 ? (
               <EmptyPanel
                 title="No workspaces yet"
                 description="Create a workspace to start building dashboards and capturing session state"
                 action={
                   <Link
                     href="/dashboard/workspaces"
-                    className="inline-flex h-9 items-center rounded-lg bg-[#ededed] px-4 text-xs font-medium text-[#141415] hover:bg-white"
+                    className="inline-flex h-9 items-center whitespace-nowrap shrink-0 rounded-full bg-white px-4 text-[11px] sm:text-xs font-medium text-[#0a0a0a] hover:bg-[#ededed]"
                   >
                     New workspace
                   </Link>
@@ -186,20 +224,20 @@ function OverviewContent() {
                   <Link
                     key={ws.id}
                     href={`/dashboard/workspaces/${ws.id}`}
-                    className="rounded-xl border border-white/[0.08] bg-[#141415] p-4 space-y-3 hover:bg-[#232325] transition-colors duration-150"
+                    className="rounded-2xl border border-[#2a2a2a] bg-[#0a0a0a] p-4 space-y-3 hover:border-[#3a3a3c] hover:bg-[#1f1f1f]/60 transition-colors duration-150"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-sm font-medium text-[#ededed] truncate">
+                      <h3 className="text-sm font-medium text-white truncate">
                         {ws.name}
                       </h3>
-                      <span className="font-mono text-xs text-[#85858b] tabular-nums shrink-0">
+                      <span className="font-mono text-xs text-[#6e6e73] tabular-nums shrink-0">
                         rev {ws.revision ?? ws.currentRevision}
                       </span>
                     </div>
-                    <p className="text-xs text-[#a1a1a6] truncate">
+                    <p className="text-xs text-[#8e8e93] truncate">
                       {ws.description || `${ws.template} template`}
                     </p>
-                    <div className="flex items-center justify-between text-xs text-[#85858b] tabular-nums">
+                    <div className="flex items-center justify-between text-xs text-[#6e6e73] tabular-nums">
                       <span>{ws.widgetCount} widgets</span>
                       <span className="capitalize">
                         {ws.workflowStage ?? "building"}
@@ -212,47 +250,59 @@ function OverviewContent() {
           </SurfaceCard>
 
           <SurfaceCard className="space-y-4">
-            <div className="flex items-center justify-between gap-4">
-              <h2 className="text-base font-medium text-[#ededed]">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-medium text-white">
                 Last active session
               </h2>
               {latestWorkspace && (
                 <Link
                   href={`/dashboard/workspaces/${latestWorkspace.id}`}
-                  className="text-xs font-medium text-[#3b82f6] hover:underline"
+                  className="whitespace-nowrap text-xs font-medium text-[#3b82f6] hover:underline"
                 >
                   Resume session
                 </Link>
               )}
             </div>
 
-            {!latestWorkspace ? (
-              <p className="text-xs text-[#85858b] py-2">
+            {loading ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-xl border border-[#2a2a2a] bg-[#0a0a0a] p-3 space-y-2"
+                  >
+                    <Skeleton className="h-3 w-16" />
+                    <Skeleton className="h-4 w-20" />
+                  </div>
+                ))}
+              </div>
+            ) : !latestWorkspace ? (
+              <p className="text-xs text-[#6e6e73] py-2">
                 No active session recorded yet
               </p>
             ) : (
               <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="rounded-lg border border-white/[0.08] bg-[#141415] p-3">
-                  <dt className="text-[#85858b]">Workspace</dt>
-                  <dd className="mt-1 font-medium text-[#ededed] truncate">
+                <div className="rounded-xl border border-[#2a2a2a] bg-[#0a0a0a] p-3">
+                  <dt className="text-[#6e6e73]">Workspace</dt>
+                  <dd className="mt-1 font-medium text-white truncate">
                     {latestWorkspace.name}
                   </dd>
                 </div>
-                <div className="rounded-lg border border-white/[0.08] bg-[#141415] p-3">
-                  <dt className="text-[#85858b]">Revision</dt>
-                  <dd className="mt-1 font-mono font-medium text-[#ededed] tabular-nums">
+                <div className="rounded-xl border border-[#2a2a2a] bg-[#0a0a0a] p-3">
+                  <dt className="text-[#6e6e73]">Revision</dt>
+                  <dd className="mt-1 font-mono font-medium text-white tabular-nums">
                     rev {latestWorkspace.revision ?? latestWorkspace.currentRevision}
                   </dd>
                 </div>
-                <div className="rounded-lg border border-white/[0.08] bg-[#141415] p-3">
-                  <dt className="text-[#85858b]">Stage</dt>
-                  <dd className="mt-1 font-medium capitalize text-[#ededed]">
+                <div className="rounded-xl border border-[#2a2a2a] bg-[#0a0a0a] p-3">
+                  <dt className="text-[#6e6e73]">Stage</dt>
+                  <dd className="mt-1 font-medium capitalize text-white">
                     {latestWorkspace.workflowStage ?? "building"}
                   </dd>
                 </div>
-                <div className="rounded-lg border border-white/[0.08] bg-[#141415] p-3">
-                  <dt className="text-[#85858b]">Last device</dt>
-                  <dd className="mt-1 font-medium text-[#ededed] truncate">
+                <div className="rounded-xl border border-[#2a2a2a] bg-[#0a0a0a] p-3">
+                  <dt className="text-[#6e6e73]">Last device</dt>
+                  <dd className="mt-1 font-medium text-white truncate">
                     {latestWorkspace.sessionMeta?.lastDeviceName ?? "Current"}
                   </dd>
                 </div>
@@ -264,33 +314,46 @@ function OverviewContent() {
         <div className="lg:col-span-4 space-y-6">
           <SurfaceCard className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-medium text-[#ededed]">
+              <h2 className="text-sm font-medium text-white">
                 Connected devices
               </h2>
               <Link
                 href="/dashboard/devices"
-                className="text-xs text-[#a1a1a6] hover:text-[#ededed]"
+                className="text-xs text-[#8e8e93] hover:text-white"
               >
                 View all
               </Link>
             </div>
 
-            {devices.length === 0 ? (
-              <p className="text-xs text-[#85858b]">
-                No devices registered yet
-              </p>
+            {loading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1.5 flex-1">
+                      <Skeleton className="h-3.5 w-32" />
+                      <Skeleton className="h-3 w-20" />
+                    </div>
+                    <Skeleton className="h-3.5 w-14 rounded-full" />
+                  </div>
+                ))}
+              </div>
+            ) : devices.length === 0 ? (
+              <p className="text-xs text-[#6e6e73]">No devices registered yet</p>
             ) : (
-              <ul className="divide-y divide-white/[0.06]">
+              <ul className="divide-y divide-[#2a2a2a]">
                 {devices.slice(0, 4).map((dev) => (
                   <li
                     key={dev.id}
                     className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-xs"
                   >
                     <div className="min-w-0">
-                      <p className="font-medium text-[#ededed] truncate">
+                      <p className="font-medium text-white truncate">
                         {dev.name}
                       </p>
-                      <p className="text-[#85858b] tabular-nums">
+                      <p className="text-[#6e6e73] tabular-nums">
                         {new Date(dev.lastSeenAt).toLocaleTimeString()}
                       </p>
                     </div>
@@ -306,37 +369,52 @@ function OverviewContent() {
 
           <SurfaceCard className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-medium text-[#ededed]">
+              <h2 className="text-sm font-medium text-white">
                 Recent snapshots
               </h2>
               <Link
                 href="/dashboard/history"
-                className="text-xs text-[#a1a1a6] hover:text-[#ededed]"
+                className="text-xs text-[#8e8e93] hover:text-white"
               >
                 Timeline
               </Link>
             </div>
 
-            {snapshots.length === 0 ? (
-              <p className="text-xs text-[#85858b]">
+            {loading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1.5 flex-1">
+                      <Skeleton className="h-3.5 w-36" />
+                      <Skeleton className="h-3 w-24" />
+                    </div>
+                    <Skeleton className="h-3.5 w-12 rounded-full" />
+                  </div>
+                ))}
+              </div>
+            ) : snapshots.length === 0 ? (
+              <p className="text-xs text-[#6e6e73]">
                 No snapshots recorded yet
               </p>
             ) : (
-              <ul className="divide-y divide-white/[0.06]">
+              <ul className="divide-y divide-[#2a2a2a]">
                 {snapshots.map((snap) => (
                   <li
                     key={snap.id}
                     className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3 text-xs"
                   >
                     <div className="min-w-0">
-                      <p className="font-medium text-[#ededed] truncate">
+                      <p className="font-medium text-white truncate">
                         {snap.label}
                       </p>
-                      <p className="text-[#85858b] tabular-nums">
+                      <p className="text-[#6e6e73] tabular-nums">
                         {new Date(snap.createdAt).toLocaleString()}
                       </p>
                     </div>
-                    <span className="font-mono text-[#85858b] tabular-nums shrink-0">
+                    <span className="font-mono text-[#6e6e73] tabular-nums shrink-0">
                       rev {snap.revision}
                     </span>
                   </li>

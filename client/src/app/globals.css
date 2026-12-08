@@ -1,29 +1,29 @@
 @import "tailwindcss";
 
 :root {
-  /* Light marketing ramp (Ink-tinted paper) */
-  --ink-bg: #f5f7fa;
-  --ink-surface: #ffffff;
-  --ink-raised: #eceff4;
-  --ink-border: rgba(17, 24, 39, 0.09);
-  --ink-primary: #111827;
-  --ink-secondary: #4b5565;
-  --ink-muted: #6b7487;
+  /* Light marketing tokens (uipeak.io inspired monochrome + subtle paper tint) */
+  --ink-bg: #ffffff;
+  --ink-surface: #fafafb;
+  --ink-raised: #f5f5f7;
+  --ink-border: #e4e4e4;
+  --ink-border-strong: #c9c9ce;
+  --ink-primary: #0a0a0a;
+  --ink-secondary: #5c5c5c;
+  --ink-muted: #86868b;
   --ink-accent: #2563eb;
-  --ink-accent-hover: #1d4ed8;
 
-  /* Dark workspace ramp (Graphite) */
-  --graphite-deep: #0f0f10;
-  --graphite-bg: #141415;
-  --graphite-card: #19191b;
-  --graphite-raised: #232325;
-  --graphite-border: rgba(237, 237, 237, 0.08);
-  --graphite-primary: #ededed;
-  --graphite-secondary: #a1a1a6;
-  --graphite-muted: #85858b;
-  --graphite-accent: #3b82f6;
-  --graphite-positive: #4cc38a;
-  --graphite-negative: #e5484d;
+  /* Dark workspace tokens (uipeak.io exact dark ramp) */
+  --dark-canvas: #0a0a0a;
+  --dark-surface: #161616;
+  --dark-raised: #1f1f1f;
+  --dark-border: #2a2a2a;
+  --dark-border-strong: #3a3a3c;
+  --dark-primary: #ffffff;
+  --dark-secondary: #a8a8a8;
+  --dark-muted: #6e6e73;
+  --dark-accent: #3b82f6;
+  --dark-positive: #4cc38a;
+  --dark-negative: #e5484d;
 
   --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -33,19 +33,108 @@
   --color-foreground: var(--ink-primary);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-editorial: var(--font-editorial);
+  --font-reference-serif: var(--font-reference-serif);
+}
+
+.font-editorial {
+  font-family: var(--font-editorial), Georgia, "Times New Roman", serif;
+}
+
+.font-reference-serif {
+  font-family: var(--font-reference-serif), Georgia, "Times New Roman", serif;
 }
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body {
-  background: var(--ink-bg);
-  color: var(--ink-primary);
+  background: #000000;
+  color: #ffffff;
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  overflow-x: clip;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.dot-grid-light {
+  background-image: radial-gradient(#b8b8c0 0.75px, transparent 0.75px);
+  background-size: 20px 20px;
+}
+
+.dot-grid-dark {
+  background-image: radial-gradient(#36363a 0.75px, transparent 0.75px);
+  background-size: 20px 20px;
+}
+
+.grain-bar-fill {
+  background-color: #141416;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.72) 0.55px, transparent 0.55px),
+    radial-gradient(rgba(255, 255, 255, 0.34) 0.55px, transparent 0.55px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(168, 168, 178, 0.42) 48%, rgba(20, 20, 22, 0.95) 100%);
+  background-size: 3px 3px, 5px 5px, 100% 100%;
+  background-position: 0 0, 1px 2px, 0 0;
+}
+
+@keyframes cardWaveDrift {
+  0% {
+    background-position: 0% 50%, 100% 50%;
+  }
+  50% {
+    background-position: 100% 35%, 0% 65%;
+  }
+  100% {
+    background-position: 0% 50%, 100% 50%;
+  }
+}
+
+.card-wave-ambient {
+  background-image:
+    radial-gradient(ellipse 95% 52% at 18% 22%, rgba(37, 138, 255, 0.095), transparent 65%),
+    radial-gradient(ellipse 85% 58% at 82% 76%, rgba(190, 224, 255, 0.055), transparent 62%);
+  background-size: 185% 185%, 185% 185%;
+  animation: cardWaveDrift 12s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-wave-ambient,
+  .skeleton-shimmer {
+    animation: none;
+  }
+}
+
+@keyframes skeletonShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background-color: rgba(255, 255, 255, 0.05);
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 0%,
+    rgba(255, 255, 255, 0.11) 50%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.8s ease-in-out infinite;
 }

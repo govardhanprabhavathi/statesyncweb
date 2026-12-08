@@ -40,7 +40,10 @@ import { SortableWidgetCard } from "@/components/editor/SortableWidgetCard";
 import { WidgetInspector } from "@/components/editor/WidgetInspector";
 import { Button } from "@/components/ui/Button";
 import { StatusDot } from "@/components/ui/ConsolePrimitives";
-import { getOrCreateLocalDevice } from "@/database/db";
+import { MagneticDotGrid } from "@/components/ui/MagneticDotGrid";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { WorkspaceEditorSkeleton } from "@/components/ui/Skeleton";
+import { db, getOrCreateLocalDevice } from "@/database/db";
 import { useAuth } from "@/hooks/useAuth";
 import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -119,6 +122,41 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
     }
   }, [workspaceId]);
 
+  const reconcileWithServer = useCallback(async () => {
+    if (!user || (typeof navigator !== "undefined" && !navigator.onLine)) return;
+    try {
+      const res = await workspaceService.getWorkspace(workspaceId);
+      const store = useWorkspaceStore.getState();
+      if (store.workspaceId !== workspaceId) return;
+
+      if (res.state.revision > store.revision) {
+        store.applyRemoteState(
+          {
+            revision: res.state.revision,
+            widgets: res.state.widgets,
+            uiState: res.state.uiState,
+          },
+          { preserveViewState: true }
+        );
+        const nextStore = useWorkspaceStore.getState();
+        if (db && !nextStore.dirty) {
+          await db.workspaceStates.put({
+            workspaceId,
+            ownerId: user.id,
+            revision: res.state.revision,
+            widgets: res.state.widgets,
+            uiState: res.state.uiState,
+            sessionMeta: res.state.sessionMeta,
+            dirty: false,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      }
+    } catch {
+      // Offline or transient error
+    }
+  }, [workspaceId, user]);
+
   useEffect(() => {
     if (!user) return;
     let active = true;
@@ -144,7 +182,7 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
           widgets: resolved.state.widgets,
           uiState: resolved.state.uiState,
           recoveredFromLocal: resolved.recoveredFromLocal,
-          activeConflict: res.openConflicts?.[0] ?? null,
+          activeConflict: null,
         });
 
         syncClientService.joinWorkspace(workspaceId);
@@ -164,12 +202,30 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
 
     const stopCapture = stateCaptureService.startCapture();
 
+    const unsubReconnect = syncClientService.onReconnect((reconnectedWsId) => {
+      if (reconnectedWsId === workspaceId) {
+        void reconcileWithServer();
+      }
+    });
+
+    const handleResumeReconcile = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        void reconcileWithServer();
+      }
+    };
+
+    window.addEventListener("focus", handleResumeReconcile);
+    document.addEventListener("visibilitychange", handleResumeReconcile);
+
     return () => {
       active = false;
       stopCapture();
+      unsubReconnect();
+      window.removeEventListener("focus", handleResumeReconcile);
+      document.removeEventListener("visibilitychange", handleResumeReconcile);
       syncClientService.leaveWorkspace(workspaceId);
     };
-  }, [workspaceId, user, loadWorkspace, fetchHistory]);
+  }, [workspaceId, user, loadWorkspace, fetchHistory, reconcileWithServer]);
 
   useEffect(() => {
     if (!loading && !scrollRestoredRef.current && uiState.scrollY > 0) {
@@ -248,6 +304,8 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
       const res = await workspaceService.resolveConflict(activeConflict.id, {
         strategy,
       });
+      await syncClientService.clearWorkspaceConflicts(workspaceId);
+      syncClientService.notifyConflictResolved(workspaceId);
       setActiveConflict(null);
       applyRemoteState({
         revision: res.state.revision,
@@ -261,24 +319,16 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
   };
 
   if (loading) {
-    return (
-      <div className="space-y-4">
-        <div className="h-14 rounded-xl bg-[#19191b] border border-white/[0.08]" />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="h-64 rounded-xl bg-[#19191b] border border-white/[0.08]" />
-          <div className="h-64 rounded-xl bg-[#19191b] border border-white/[0.08] md:col-span-2" />
-        </div>
-      </div>
-    );
+    return <WorkspaceEditorSkeleton />;
   }
 
   if (loadError) {
     return (
-      <div className="rounded-xl border border-[#e5484d]/30 bg-[#e5484d]/10 p-6 text-center space-y-3">
+      <div className="rounded-2xl border border-[#e5484d]/30 bg-[#e5484d]/10 p-6 text-center space-y-3">
         <p className="text-sm font-medium text-[#e5484d]">{loadError}</p>
         <Link
           href="/dashboard/workspaces"
-          className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.08] bg-[#19191b] px-4 text-xs font-medium text-[#ededed]"
+          className="inline-flex h-9 items-center gap-2 rounded-full border border-[#2a2a2a] bg-[#161616] px-4 text-xs font-medium text-white"
         >
           <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
           Back to workspaces
@@ -293,79 +343,57 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
   return (
     <div className="space-y-4">
       {/* Editor Top Bar */}
-      <div className="rounded-xl border border-white/[0.08] bg-[#19191b] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="rounded-2xl border border-[#2a2a2a] bg-[#161616] px-3.5 sm:px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
           <Link
             href="/dashboard/workspaces"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#141415] text-[#a1a1a6] hover:text-[#ededed]"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#2a2a2a] bg-[#0a0a0a] text-[#a8a8a8] hover:text-white"
             aria-label="Back to workspaces"
           >
             <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
           </Link>
           <div className="min-w-0">
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-sm font-medium text-[#ededed] truncate">
+            <div className="flex items-center gap-2">
+              <h1 className="text-sm font-medium text-white truncate">
                 {workspaceName}
               </h1>
-              <span className="font-mono text-xs text-[#85858b] tabular-nums">
+              <span className="whitespace-nowrap shrink-0 rounded-full border border-[#2a2a2a] bg-[#0a0a0a] px-2 py-0.5 font-mono text-[11px] text-[#8e8e93] tabular-nums">
                 rev {revision}
               </span>
             </div>
-            <p className="text-xs text-[#85858b] tabular-nums">
+            <p className="text-xs text-[#6e6e73] tabular-nums truncate">
               <span className="capitalize">{uiState.workflowStage}</span> &middot;{" "}
               {uiState.scrollY}px scroll
             </p>
           </div>
         </div>
 
-        {/* Center Tabs */}
-        <div className="flex items-center rounded-lg border border-white/[0.08] bg-[#141415] p-1 text-xs">
-          {(
-            [
-              { id: "canvas", label: "Builder", icon: LayoutGrid },
-              { id: "preview", label: "Preview", icon: Eye },
-              { id: "data", label: "Captured state", icon: FileText },
-              { id: "history", label: "Snapshots", icon: History },
-            ] as Array<{
-              id: EditorTab;
-              label: string;
-              icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-            }>
-          ).map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setActiveTab(tab.id);
-                  if (tab.id === "history") void fetchHistory();
-                }}
-                className={cn(
-                  "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 font-medium transition-colors duration-150 cursor-pointer",
-                  uiState.activeTab === tab.id
-                    ? "bg-[#232325] text-[#ededed]"
-                    : "text-[#85858b] hover:text-[#ededed]"
-                )}
-              >
-                <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
-                <span className="hidden sm:inline">{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl<EditorTab>
+          surface="dark"
+          value={uiState.activeTab}
+          onChange={(tabId) => {
+            setActiveTab(tabId);
+            if (tabId === "history") void fetchHistory();
+          }}
+          options={[
+            { value: "canvas", label: "Builder", icon: LayoutGrid },
+            { value: "preview", label: "Preview", icon: Eye },
+            { value: "data", label: "State", icon: FileText },
+            { value: "history", label: "Snapshots", icon: History },
+          ]}
+          className="order-3 w-full justify-between sm:justify-start lg:order-none lg:w-auto"
+        />
 
-        {/* Right Controls */}
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
             onClick={() => togglePanel("palette")}
             title="Toggle widget palette"
             className={cn(
-              "inline-flex h-8 w-8 items-center justify-center rounded-lg border cursor-pointer",
+              "inline-flex h-8 w-8 items-center justify-center rounded-full border cursor-pointer",
               uiState.openPanels.palette
-                ? "border-[#3b82f6]/50 bg-[#232325] text-[#ededed]"
-                : "border-white/[0.08] bg-[#141415] text-[#85858b]"
+                ? "border-[#3b82f6]/50 bg-[#1f1f1f] text-white"
+                : "border-[#2a2a2a] bg-[#0a0a0a] text-[#6e6e73]"
             )}
           >
             <PanelLeft className="h-4 w-4" strokeWidth={1.5} />
@@ -376,10 +404,10 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
             onClick={() => togglePanel("inspector")}
             title="Toggle properties panel"
             className={cn(
-              "inline-flex h-8 w-8 items-center justify-center rounded-lg border cursor-pointer",
+              "inline-flex h-8 w-8 items-center justify-center rounded-full border cursor-pointer",
               uiState.openPanels.inspector
-                ? "border-[#3b82f6]/50 bg-[#232325] text-[#ededed]"
-                : "border-white/[0.08] bg-[#141415] text-[#85858b]"
+                ? "border-[#3b82f6]/50 bg-[#1f1f1f] text-white"
+                : "border-[#2a2a2a] bg-[#0a0a0a] text-[#6e6e73]"
             )}
           >
             <PanelRight className="h-4 w-4" strokeWidth={1.5} />
@@ -390,7 +418,7 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
             onClick={undo}
             disabled={past.length === 0}
             aria-label="Undo"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#141415] text-[#a1a1a6] hover:text-[#ededed] disabled:opacity-40 cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#2a2a2a] bg-[#0a0a0a] text-[#a8a8a8] hover:text-white disabled:opacity-35 cursor-pointer"
           >
             <Undo2 className="h-4 w-4" strokeWidth={1.5} />
           </button>
@@ -400,7 +428,7 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
             onClick={redo}
             disabled={future.length === 0}
             aria-label="Redo"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#141415] text-[#a1a1a6] hover:text-[#ededed] disabled:opacity-40 cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#2a2a2a] bg-[#0a0a0a] text-[#a8a8a8] hover:text-white disabled:opacity-35 cursor-pointer"
           >
             <Redo2 className="h-4 w-4" strokeWidth={1.5} />
           </button>
@@ -424,34 +452,34 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
 
       {/* Notices */}
       {recoveredFromLocal && (
-        <div className="rounded-xl border border-white/[0.08] bg-[#19191b] px-4 py-2.5 text-xs text-[#ededed] flex items-center justify-between gap-3">
+        <div className="rounded-2xl border border-[#2a2a2a] bg-[#161616] px-4 py-2.5 text-xs text-white flex items-center justify-between gap-3">
           <StatusDot
             tone="accent"
             label="Recovered unsynchronized session state from local IndexedDB"
           />
-          <span className="font-mono text-[#85858b] tabular-nums">
+          <span className="font-mono text-[#6e6e73] tabular-nums">
             {pendingQueueCount} queued
           </span>
         </div>
       )}
 
       {snapshotNotice && (
-        <div className="rounded-xl border border-[#4cc38a]/30 bg-[#4cc38a]/10 px-4 py-2.5 text-xs text-[#4cc38a]">
+        <div className="rounded-2xl border border-[#4cc38a]/30 bg-[#4cc38a]/10 px-4 py-2.5 text-xs text-[#4cc38a]">
           {snapshotNotice}
         </div>
       )}
 
       {activeConflict && (
-        <div className="rounded-xl border border-[#e5484d]/40 bg-[#19191b] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="rounded-2xl border border-[#e5484d]/40 bg-[#161616] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="space-y-0.5 text-xs">
             <p className="font-medium text-[#e5484d]">
               Sync conflict at server rev {activeConflict.serverRevision}
             </p>
-            <p className="text-[#a1a1a6]">
+            <p className="text-[#a8a8a8]">
               Conflicting keys: {activeConflict.conflictingFields.join(", ")}
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="dark-secondary"
@@ -470,7 +498,7 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
             </Button>
             <Link
               href="/dashboard/conflicts"
-              className="inline-flex h-8 items-center rounded-lg bg-[#ededed] px-3 text-xs font-medium text-[#141415]"
+              className="inline-flex h-8 items-center whitespace-nowrap shrink-0 rounded-full bg-white px-3 sm:px-3.5 text-[11px] sm:text-xs font-medium text-[#0a0a0a]"
             >
               Inspect merge
             </Link>
@@ -478,25 +506,41 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
         </div>
       )}
 
+      {uiState.activeTab === "preview" && (
+        <div className="rounded-2xl border border-[#2a2a2a] bg-[#161616] px-4 py-2.5 text-xs text-[#a8a8a8] flex flex-wrap items-center justify-between gap-3">
+          <span>
+            Preview mode is read-only. Switch to Builder to edit widgets and layout.
+          </span>
+          <Button
+            type="button"
+            variant="dark-primary"
+            size="sm"
+            onClick={() => setActiveTab("canvas")}
+          >
+            Switch to Builder
+          </Button>
+        </div>
+      )}
+
       {/* Main Body */}
       {uiState.activeTab === "data" ? (
-        <div className="rounded-xl border border-white/[0.08] bg-[#19191b] p-5 space-y-3">
+        <div className="rounded-2xl border border-[#2a2a2a] bg-[#161616] p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium text-[#ededed]">
+            <h2 className="text-sm font-medium text-white">
               Live captured state payload
             </h2>
-            <span className="font-mono text-xs text-[#85858b]">
+            <span className="font-mono text-xs text-[#6e6e73]">
               status: {syncStatus}
             </span>
           </div>
-          <pre className="max-h-96 overflow-auto rounded-lg border border-white/[0.08] bg-[#141415] p-4 text-xs font-mono text-[#a1a1a6]">
+          <pre className="max-h-96 overflow-auto rounded-xl border border-[#2a2a2a] bg-[#0a0a0a] p-4 text-xs font-mono text-[#a8a8a8]">
             {JSON.stringify({ revision, widgets, uiState }, null, 2)}
           </pre>
         </div>
       ) : uiState.activeTab === "history" ? (
-        <div className="rounded-xl border border-white/[0.08] bg-[#19191b] p-5 space-y-4">
+        <div className="rounded-2xl border border-[#2a2a2a] bg-[#161616] p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium text-[#ededed]">
+            <h2 className="text-sm font-medium text-white">
               Workspace snapshots
             </h2>
             <Button
@@ -511,11 +555,11 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
           </div>
 
           {historyItems.length === 0 ? (
-            <p className="text-xs text-[#85858b] py-6 text-center">
+            <p className="text-xs text-[#6e6e73] py-6 text-center">
               No snapshots recorded yet
             </p>
           ) : (
-            <div className="divide-y divide-white/[0.06]">
+            <div className="divide-y divide-[#2a2a2a]">
               {historyItems.map((item) => (
                 <div
                   key={item.id}
@@ -523,14 +567,14 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
                 >
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2 text-sm">
-                      <span className="font-medium text-[#ededed]">
+                      <span className="font-medium text-white">
                         {item.label}
                       </span>
-                      <span className="font-mono text-xs text-[#85858b] tabular-nums">
+                      <span className="font-mono text-xs text-[#6e6e73] tabular-nums">
                         rev {item.revision}
                       </span>
                     </div>
-                    <p className="text-xs text-[#85858b] tabular-nums">
+                    <p className="text-xs text-[#6e6e73] tabular-nums">
                       {new Date(item.createdAt).toLocaleString()} &middot;{" "}
                       {item.statePayload?.widgets?.length ?? 0} widgets
                     </p>
@@ -552,8 +596,8 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {uiState.activeTab === "canvas" && uiState.openPanels.palette && (
-            <aside className="lg:col-span-2 rounded-xl border border-white/[0.08] bg-[#19191b] p-3.5 space-y-2.5">
-              <p className="text-xs font-medium text-[#85858b] px-1">
+            <aside className="lg:col-span-2 rounded-2xl border border-[#2a2a2a] bg-[#161616] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] space-y-2.5">
+              <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#6e6e73] px-1">
                 Add widget
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-1.5">
@@ -564,11 +608,11 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
                       key={item.type}
                       type="button"
                       onClick={() => addWidget(item.type)}
-                      className="flex h-9 items-center gap-2.5 rounded-lg border border-white/[0.08] bg-[#141415] px-3 text-left text-xs font-medium text-[#ededed] transition-colors duration-150 hover:bg-[#232325] cursor-pointer"
+                      className="flex h-9 items-center gap-2.5 rounded-xl border border-[#2a2a2a] bg-[#0a0a0a] px-3 text-left text-xs font-medium text-white transition-colors duration-150 hover:border-[#3a3a3c] hover:bg-[#1f1f1f] cursor-pointer"
                     >
                       <span className="flex w-4 shrink-0 items-center justify-center">
                         <Icon
-                          className="h-4 w-4 text-[#85858b]"
+                          className="h-4 w-4 text-[#8e8e93]"
                           strokeWidth={1.5}
                         />
                       </span>
@@ -582,6 +626,7 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
 
           <div
             className={cn(
+              "relative overflow-hidden rounded-2xl border border-[#2a2a2a] bg-[#0a0a0a] p-4",
               uiState.activeTab === "preview"
                 ? "lg:col-span-12"
                 : uiState.openPanels.palette && uiState.openPanels.inspector
@@ -591,12 +636,14 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
                     : "lg:col-span-12"
             )}
           >
+            <MagneticDotGrid surface="dark" spacing={24} magnetRadius={160} magnetStrength={0.35} />
+            <div className="relative z-10">
             {widgets.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-white/[0.08] bg-[#19191b] p-12 text-center space-y-2">
-                <p className="text-sm font-medium text-[#ededed]">
+              <div className="rounded-xl border border-dashed border-[#2a2a2a] bg-[#161616] p-12 text-center space-y-2">
+                <p className="text-sm font-medium text-white">
                   Canvas is empty
                 </p>
-                <p className="text-xs text-[#85858b] max-w-md mx-auto">
+                <p className="text-xs text-[#6e6e73] max-w-md mx-auto">
                   Add any widget from the left palette to start building. All
                   changes are captured automatically.
                 </p>
@@ -619,6 +666,12 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
                         readOnly={uiState.activeTab === "preview"}
                         isSelected={uiState.selectedWidgetId === widget.id}
                         onSelect={() => selectWidget(widget.id)}
+                        onConfigure={() => {
+                          selectWidget(widget.id);
+                          if (!uiState.openPanels.inspector) {
+                            togglePanel("inspector");
+                          }
+                        }}
                         onUpdateConfig={(patchConfig) =>
                           updateWidget(widget.id, { config: patchConfig })
                         }
@@ -639,6 +692,7 @@ export function WorkspaceEditorClient({ workspaceId }: { workspaceId: string }) 
                 </SortableContext>
               </DndContext>
             )}
+            </div>
           </div>
 
           {uiState.activeTab === "canvas" && uiState.openPanels.inspector && (

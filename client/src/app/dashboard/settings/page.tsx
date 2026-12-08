@@ -4,7 +4,9 @@ import React, { useEffect, useState } from "react";
 import { AuthenticatedShell } from "@/components/dashboard/AuthenticatedShell";
 import { Button } from "@/components/ui/Button";
 import { PageHeader, SurfaceCard } from "@/components/ui/ConsolePrimitives";
+import { HoldButton } from "@/components/ui/HoldButton";
 import { Input } from "@/components/ui/Input";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { db } from "@/database/db";
 import { useAuth } from "@/hooks/useAuth";
 import { ApiClientError } from "@/lib/api";
@@ -23,12 +25,13 @@ function SettingsContent() {
   const [pwErr, setPwErr] = useState<string | null>(null);
 
   const [localStats, setLocalStats] = useState({ states: 0, queue: 0 });
+  const [statsLoading, setStatsLoading] = useState(Boolean(db));
 
   useEffect(() => {
     if (!db) return;
-    Promise.all([db.workspaceStates.count(), db.syncQueue.count()]).then(
-      ([states, queue]) => setLocalStats({ states, queue })
-    );
+    Promise.all([db.workspaceStates.count(), db.syncQueue.count()])
+      .then(([states, queue]) => setLocalStats({ states, queue }))
+      .finally(() => setStatsLoading(false));
   }, []);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -78,9 +81,7 @@ function SettingsContent() {
 
       <SurfaceCard>
         <form onSubmit={handleSaveProfile} className="space-y-4">
-          <h2 className="text-base font-medium text-[#ededed]">
-            Profile details
-          </h2>
+          <h2 className="text-base font-medium text-white">Profile details</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
@@ -113,9 +114,7 @@ function SettingsContent() {
 
       <SurfaceCard>
         <form onSubmit={handleChangePassword} className="space-y-4">
-          <h2 className="text-base font-medium text-[#ededed]">
-            Change password
-          </h2>
+          <h2 className="text-base font-medium text-white">Change password</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
@@ -147,23 +146,28 @@ function SettingsContent() {
 
       <SurfaceCard className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="text-base font-medium text-[#ededed]">
+          <h2 className="text-base font-medium text-white">
             Local IndexedDB cache
           </h2>
-          <p className="text-xs text-[#85858b] tabular-nums">
-            Cached states: {localStats.states} &middot; Queued operations:{" "}
-            {localStats.queue}
+          <p className="text-xs text-[#8e8e93] tabular-nums">
+            {statsLoading ? (
+              <Skeleton className="inline-block h-3.5 w-44 align-middle" />
+            ) : (
+              <>
+                Cached states: {localStats.states} &middot; Queued operations:{" "}
+                {localStats.queue}
+              </>
+            )}
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="dark-danger"
-          size="sm"
-          onClick={() => void handleClearLocalCache()}
-        >
-          Clear local cache
-        </Button>
+        <HoldButton
+          surface="dark"
+          variant="danger"
+          label="Hold to clear cache"
+          holdingLabel="Clearing..."
+          onConfirm={() => void handleClearLocalCache()}
+        />
       </SurfaceCard>
     </div>
   );

@@ -11,7 +11,9 @@ import {
   StatusDot,
   SurfaceCard,
 } from "@/components/ui/ConsolePrimitives";
+import { CardGridSkeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/utils";
+import { syncClientService } from "@/services/syncClientService";
 import { workspaceService } from "@/services/workspaceService";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import type { ConflictRecordItem, WidgetItem } from "@/types/workspace";
@@ -122,13 +124,17 @@ function ConflictsContent() {
         mergedState,
       });
 
-      useWorkspaceStore.getState().setActiveConflict(null);
-      await loadConflicts();
-
       const wsId =
         typeof conflict.workspaceId === "string"
           ? conflict.workspaceId
           : conflict.workspaceId?._id;
+      if (wsId) {
+        await syncClientService.clearWorkspaceConflicts(wsId);
+        syncClientService.notifyConflictResolved(wsId);
+      }
+      useWorkspaceStore.getState().setActiveConflict(null);
+      await loadConflicts();
+
       if (wsId) {
         router.push(`/dashboard/workspaces/${wsId}`);
       }
@@ -145,7 +151,7 @@ function ConflictsContent() {
       />
 
       {loading ? (
-        <div className="h-48 rounded-xl border border-white/[0.08] bg-[#19191b]" />
+        <CardGridSkeleton count={2} columns="grid-cols-1 lg:grid-cols-2" />
       ) : conflicts.length === 0 ? (
         <EmptyPanel
           title="No synchronization conflicts"
@@ -169,12 +175,12 @@ function ConflictsContent() {
                   isOpen ? "border-[#e5484d]/40" : ""
                 )}
               >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2a2a2a] pb-3.5">
                   <div className="space-y-0.5">
-                    <h2 className="text-sm font-medium text-[#ededed]">
+                    <h2 className="text-sm font-medium text-white">
                       {wsName} &middot; {conflict.deviceName}
                     </h2>
-                    <p className="text-xs text-[#85858b] tabular-nums">
+                    <p className="text-xs text-[#6e6e73] tabular-nums">
                       Base rev {conflict.baseRevision} vs server rev{" "}
                       {conflict.serverRevision} &middot;{" "}
                       {new Date(conflict.createdAt).toLocaleString()}
@@ -192,11 +198,11 @@ function ConflictsContent() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="text-[#85858b]">Conflicting keys:</span>
+                  <span className="text-[#6e6e73]">Conflicting keys:</span>
                   {conflict.conflictingFields.map((field) => (
                     <span
                       key={field}
-                      className="rounded bg-[#232325] px-2 py-0.5 font-mono text-xs text-[#e5484d]"
+                      className="rounded-full border border-[#2a2a2a] bg-[#0a0a0a] px-2.5 py-0.5 font-mono text-xs text-[#e5484d]"
                     >
                       {field}
                     </span>
@@ -204,23 +210,23 @@ function ConflictsContent() {
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <div className="rounded-xl border border-white/[0.08] bg-[#141415] p-4 space-y-2.5">
+                  <div className="rounded-2xl border border-[#2a2a2a] bg-[#0a0a0a] p-4 space-y-2.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-[#3b82f6]">
                         Local ({conflict.deviceName})
                       </span>
-                      <span className="text-[#85858b] tabular-nums">
+                      <span className="text-[#6e6e73] tabular-nums">
                         {conflict.localState.widgets.length} widgets &middot;{" "}
                         {conflict.localState.uiState.workflowStage}
                       </span>
                     </div>
-                    <ul className="space-y-1.5 text-xs text-[#a1a1a6]">
+                    <ul className="space-y-1.5 text-xs text-[#a8a8a8]">
                       {conflict.localState.widgets.map((w) => (
                         <li
                           key={w.id}
-                          className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#19191b] px-3 py-2"
+                          className="flex items-center justify-between gap-2 rounded-xl border border-[#2a2a2a] bg-[#161616] px-3 py-2"
                         >
-                          <span className="truncate text-[#ededed]">
+                          <span className="min-w-0 truncate text-white">
                             {w.title} ({w.type})
                           </span>
                           {isOpen && (
@@ -230,11 +236,11 @@ function ConflictsContent() {
                                 setChoice(conflict.id, `widget:${w.id}`, "local")
                               }
                               className={cn(
-                                "rounded px-2 py-0.5 text-[11px] font-medium cursor-pointer",
+                                "whitespace-nowrap shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium cursor-pointer",
                                 getChoice(conflict.id, `widget:${w.id}`) ===
                                   "local"
-                                  ? "bg-[#3b82f6] text-white"
-                                  : "bg-[#232325] text-[#85858b]"
+                                  ? "bg-white text-[#0a0a0a]"
+                                  : "bg-[#1f1f1f] text-[#8e8e93]"
                               )}
                             >
                               Pick local
@@ -245,23 +251,23 @@ function ConflictsContent() {
                     </ul>
                   </div>
 
-                  <div className="rounded-xl border border-white/[0.08] bg-[#141415] p-4 space-y-2.5">
+                  <div className="rounded-2xl border border-[#2a2a2a] bg-[#0a0a0a] p-4 space-y-2.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-[#4cc38a]">
                         Server (rev {conflict.serverRevision})
                       </span>
-                      <span className="text-[#85858b] tabular-nums">
+                      <span className="text-[#6e6e73] tabular-nums">
                         {conflict.serverState.widgets.length} widgets &middot;{" "}
                         {conflict.serverState.uiState.workflowStage}
                       </span>
                     </div>
-                    <ul className="space-y-1.5 text-xs text-[#a1a1a6]">
+                    <ul className="space-y-1.5 text-xs text-[#a8a8a8]">
                       {conflict.serverState.widgets.map((w) => (
                         <li
                           key={w.id}
-                          className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#19191b] px-3 py-2"
+                          className="flex items-center justify-between gap-2 rounded-xl border border-[#2a2a2a] bg-[#161616] px-3 py-2"
                         >
-                          <span className="truncate text-[#ededed]">
+                          <span className="min-w-0 truncate text-white">
                             {w.title} ({w.type})
                           </span>
                           {isOpen && (
@@ -275,11 +281,11 @@ function ConflictsContent() {
                                 )
                               }
                               className={cn(
-                                "rounded px-2 py-0.5 text-[11px] font-medium cursor-pointer",
+                                "whitespace-nowrap shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium cursor-pointer",
                                 getChoice(conflict.id, `widget:${w.id}`) ===
                                   "server"
-                                  ? "bg-[#4cc38a] text-[#141415]"
-                                  : "bg-[#232325] text-[#85858b]"
+                                  ? "bg-[#4cc38a] text-[#0a0a0a]"
+                                  : "bg-[#1f1f1f] text-[#8e8e93]"
                               )}
                             >
                               Pick server
@@ -292,7 +298,7 @@ function ConflictsContent() {
                 </div>
 
                 {isOpen && (
-                  <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-white/[0.08]">
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[#2a2a2a]">
                     <Button
                       type="button"
                       variant="dark-secondary"

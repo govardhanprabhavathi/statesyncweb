@@ -29,6 +29,8 @@ export interface LocalSyncQueueRow {
     uiState: WorkspaceUiState;
   };
   changedKeys: string[];
+  mutationSeq?: number;
+  sourceTabId?: string;
   status: "pending" | "syncing" | "conflict";
   createdAt: string;
 }

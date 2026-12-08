@@ -104,10 +104,10 @@ interface WidgetRendererProps {
 }
 
 const TOOLTIP_STYLE: React.CSSProperties = {
-  backgroundColor: "#19191b",
-  borderColor: "rgba(237,237,237,0.12)",
-  borderRadius: "8px",
-  color: "#ededed",
+  backgroundColor: "#161616",
+  borderColor: "#2a2a2a",
+  borderRadius: "12px",
+  color: "#ffffff",
   fontSize: "12px",
 };
 
@@ -136,7 +136,10 @@ export function WidgetRenderer({
           onChange={(e) => onUpdateConfig({ content: e.target.value })}
           placeholder="Write notes or status summaries"
           aria-label={`${widget.title} text content`}
-          className="flex-1 w-full resize-none rounded-lg border border-white/[0.08] bg-[#141415] p-3 text-sm leading-relaxed text-[#ededed] placeholder:text-[#85858b] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+          className={cn(
+            "flex-1 w-full resize-none rounded-xl border border-[#2a2a2a] bg-[#0a0a0a] p-3 text-sm leading-relaxed text-white placeholder:text-[#6e6e73] focus:border-[#3b9eff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e8eff]",
+            readOnly && "cursor-default opacity-80"
+          )}
         />
       </div>
     );
@@ -155,14 +158,14 @@ export function WidgetRenderer({
       <div className={cn("w-full", chartHeightClass)}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(237,237,237,0.06)" />
-            <XAxis dataKey={xKey} stroke="#85858b" fontSize={12} tickLine={false} />
-            <YAxis stroke="#85858b" fontSize={12} tickLine={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke="#2a2a2a" />
+            <XAxis dataKey={xKey} stroke="#6e6e73" fontSize={12} tickLine={false} />
+            <YAxis stroke="#6e6e73" fontSize={12} tickLine={false} />
             <Tooltip contentStyle={TOOLTIP_STYLE} />
-            <Legend wrapperStyle={{ fontSize: "12px", color: "#a1a1a6" }} />
+            <Legend wrapperStyle={{ fontSize: "12px", color: "#a8a8a8" }} />
             <Bar dataKey={seriesKey} fill={color} radius={[4, 4, 0, 0]} />
             {secondaryKey && (
-              <Bar dataKey={secondaryKey} fill="#52525b" radius={[4, 4, 0, 0]} />
+              <Bar dataKey={secondaryKey} fill="#3a3a3c" radius={[4, 4, 0, 0]} />
             )}
           </BarChart>
         </ResponsiveContainer>
@@ -183,9 +186,9 @@ export function WidgetRenderer({
       <div className={cn("w-full", chartHeightClass)}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(237,237,237,0.06)" />
-            <XAxis dataKey={xKey} stroke="#85858b" fontSize={12} tickLine={false} />
-            <YAxis stroke="#85858b" fontSize={12} tickLine={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke="#2a2a2a" />
+            <XAxis dataKey={xKey} stroke="#6e6e73" fontSize={12} tickLine={false} />
+            <YAxis stroke="#6e6e73" fontSize={12} tickLine={false} />
             <Tooltip contentStyle={TOOLTIP_STYLE} />
             <Line
               type={smooth ? "monotone" : "linear"}
@@ -206,7 +209,7 @@ export function WidgetRenderer({
       ? (config.data as Array<{ name: string; value: number; color?: string }>)
       : [];
     const donut = Boolean(config.donut ?? true);
-    const palette = ["#3b82f6", "#71717a", "#52525b", "#3f3f46", "#27272a"];
+    const palette = ["#3b82f6", "#7c7c80", "#4b4b4f", "#3a3a3c", "#2a2a2a"];
 
     return (
       <div className={cn("w-full", chartHeightClass)}>
@@ -218,7 +221,7 @@ export function WidgetRenderer({
               nameKey="name"
               cx="50%"
               cy="50%"
-              innerRadius={donut ? "50%" : 0}
+              innerRadius={donut ? "52%" : 0}
               outerRadius="78%"
               paddingAngle={2}
               stroke="none"
@@ -231,7 +234,7 @@ export function WidgetRenderer({
               ))}
             </Pie>
             <Tooltip contentStyle={TOOLTIP_STYLE} />
-            <Legend wrapperStyle={{ fontSize: "12px", color: "#a1a1a6" }} />
+            <Legend wrapperStyle={{ fontSize: "12px", color: "#a8a8a8" }} />
           </PieChart>
         </ResponsiveContainer>
       </div>
@@ -246,6 +249,11 @@ export function WidgetRenderer({
       ? (config.rows as string[][])
       : [];
 
+    const updateColumn = (colIdx: number, value: string) => {
+      const nextCols = columns.map((c, idx) => (idx === colIdx ? value : c));
+      onUpdateConfig({ columns: nextCols });
+    };
+
     const updateCell = (rowIdx: number, colIdx: number, value: string) => {
       const nextRows = rows.map((r, rI) =>
         rI === rowIdx ? r.map((c, cI) => (cI === colIdx ? value : c)) : r
@@ -258,22 +266,37 @@ export function WidgetRenderer({
       onUpdateConfig({ rows: [...rows, nextRow] });
     };
 
+    const removeRow = (rowIdx: number) => {
+      onUpdateConfig({ rows: rows.filter((_, rI) => rI !== rowIdx) });
+    };
+
     return (
       <div className={cn("flex flex-col overflow-hidden", chartHeightClass)}>
-        <div className="flex-1 overflow-auto rounded-lg border border-white/[0.08] bg-[#141415]">
+        <div className="flex-1 overflow-auto rounded-xl border border-[#2a2a2a] bg-[#0a0a0a]">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-white/[0.08] bg-[#19191b] text-[#85858b]">
+            <thead className="border-b border-[#2a2a2a] bg-[#161616] text-[#6e6e73]">
               <tr>
                 {columns.map((col, idx) => (
-                  <th key={idx} className="px-3 py-2 font-medium">
-                    {col}
+                  <th key={idx} className="px-2 py-1.5 font-medium">
+                    <input
+                      type="text"
+                      readOnly={readOnly}
+                      value={col}
+                      onChange={(e) => updateColumn(idx, e.target.value)}
+                      aria-label={`Column ${idx + 1} header`}
+                      className={cn(
+                        "w-full rounded-lg bg-transparent px-2 py-1 font-medium text-[#a8a8a8] focus:bg-[#1f1f1f] focus:text-white focus:outline-none",
+                        readOnly && "cursor-default"
+                      )}
+                    />
                   </th>
                 ))}
+                {!readOnly && <th className="w-8 px-1 py-1.5" />}
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.06]">
+            <tbody className="divide-y divide-[#2a2a2a]">
               {rows.map((row, rIdx) => (
-                <tr key={rIdx} className="hover:bg-[#232325]/50">
+                <tr key={rIdx} className="hover:bg-[#1f1f1f]/60">
                   {columns.map((_, cIdx) => (
                     <td key={cIdx} className="px-2 py-1.5">
                       <input
@@ -282,10 +305,25 @@ export function WidgetRenderer({
                         value={row[cIdx] ?? ""}
                         onChange={(e) => updateCell(rIdx, cIdx, e.target.value)}
                         aria-label={`Row ${rIdx + 1} ${columns[cIdx]}`}
-                        className="w-full rounded bg-transparent px-1.5 py-1 text-[#ededed] focus:bg-[#232325] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#3b82f6]"
+                        className={cn(
+                          "w-full rounded-lg bg-transparent px-2 py-1 text-white focus:bg-[#1f1f1f] focus:outline-none",
+                          readOnly && "cursor-default opacity-85"
+                        )}
                       />
                     </td>
                   ))}
+                  {!readOnly && (
+                    <td className="px-1.5 py-1.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => removeRow(rIdx)}
+                        aria-label={`Delete row ${rIdx + 1}`}
+                        className="rounded-md p-1 text-[#6e6e73] hover:text-[#e5484d] cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -295,7 +333,7 @@ export function WidgetRenderer({
           <button
             type="button"
             onClick={addRow}
-            className="mt-2 inline-flex h-7 items-center gap-1 self-start rounded-md border border-white/[0.08] bg-[#232325] px-2.5 text-xs font-medium text-[#a1a1a6] hover:text-[#ededed] cursor-pointer"
+            className="mt-2 inline-flex h-7 items-center gap-1 self-start rounded-full border border-[#2a2a2a] bg-[#1f1f1f] px-3 text-xs font-medium text-[#a8a8a8] hover:text-white cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
             Add row
@@ -327,29 +365,38 @@ export function WidgetRenderer({
 
     return (
       <div className={cn("flex flex-col justify-between gap-2", chartHeightClass)}>
-        <div className="rounded-lg border border-white/[0.08] bg-[#141415] p-3 space-y-2">
+        <div className="rounded-xl border border-[#2a2a2a] bg-[#0a0a0a] p-3 space-y-2">
           <div className="flex items-center gap-2">
             <input
               type="text"
               readOnly={readOnly}
               value={expression}
               onChange={(e) => onUpdateConfig({ expression: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !readOnly) {
+                  e.preventDefault();
+                  compute();
+                }
+              }}
               placeholder="(1200 * 0.15) + 400"
               aria-label="Calculator expression"
-              className="flex-1 bg-transparent font-mono text-sm text-[#ededed] focus:outline-none"
+              className={cn(
+                "flex-1 bg-transparent font-mono text-sm text-white focus:outline-none",
+                readOnly && "cursor-default opacity-85"
+              )}
             />
             {!readOnly && (
               <button
                 type="button"
                 onClick={compute}
-                className="rounded-md bg-[#ededed] px-3 py-1 text-xs font-medium text-[#141415] hover:bg-white cursor-pointer"
+                className="rounded-full bg-white px-3 py-1 text-xs font-medium text-[#0a0a0a] hover:bg-[#ededed] cursor-pointer"
               >
                 =
               </button>
             )}
           </div>
-          <div className="flex items-center justify-between border-t border-white/[0.06] pt-1.5">
-            <span className="text-xs text-[#85858b]">Result</span>
+          <div className="flex items-center justify-between border-t border-[#2a2a2a] pt-1.5">
+            <span className="text-xs text-[#6e6e73]">Result</span>
             <span className="font-mono text-base font-medium text-[#3b82f6] tabular-nums">
               {result || "0"}
             </span>
@@ -363,7 +410,7 @@ export function WidgetRenderer({
                 key={k}
                 type="button"
                 onClick={() => appendToken(k)}
-                className="rounded-md border border-white/[0.08] bg-[#232325] py-1 text-[#ededed] hover:bg-[#2c2c30] cursor-pointer"
+                className="rounded-lg border border-[#2a2a2a] bg-[#1f1f1f] py-1 text-white hover:border-[#3a3a3c] cursor-pointer"
               >
                 {k}
               </button>
@@ -373,7 +420,7 @@ export function WidgetRenderer({
                 key={k}
                 type="button"
                 onClick={() => appendToken(k)}
-                className="rounded-md border border-white/[0.08] bg-[#232325] py-1 text-[#ededed] hover:bg-[#2c2c30] cursor-pointer"
+                className="rounded-lg border border-[#2a2a2a] bg-[#1f1f1f] py-1 text-white hover:border-[#3a3a3c] cursor-pointer"
               >
                 {k}
               </button>
@@ -383,7 +430,7 @@ export function WidgetRenderer({
                 key={k}
                 type="button"
                 onClick={() => appendToken(k)}
-                className="rounded-md border border-white/[0.08] bg-[#232325] py-1 text-[#ededed] hover:bg-[#2c2c30] cursor-pointer"
+                className="rounded-lg border border-[#2a2a2a] bg-[#1f1f1f] py-1 text-white hover:border-[#3a3a3c] cursor-pointer"
               >
                 {k}
               </button>
@@ -392,7 +439,7 @@ export function WidgetRenderer({
         )}
 
         {history.length > 0 && (
-          <div className="text-xs font-mono text-[#85858b] truncate tabular-nums">
+          <div className="text-xs font-mono text-[#6e6e73] truncate tabular-nums">
             Last: {history[0]}
           </div>
         )}
@@ -434,16 +481,16 @@ export function WidgetRenderer({
 
   return (
     <div className={cn("flex flex-col gap-3", chartHeightClass)}>
-      <div className="flex items-center justify-between text-xs text-[#85858b] tabular-nums">
+      <div className="flex items-center justify-between text-xs text-[#6e6e73] tabular-nums">
         <span>
           {completedCount} of {tasks.length} completed
         </span>
-        <span className="font-mono text-[#a1a1a6]">{pct}%</span>
+        <span className="font-mono text-[#a8a8a8]">{pct}%</span>
       </div>
 
-      <div className="h-1.5 w-full rounded-full bg-[#232325] overflow-hidden">
+      <div className="h-1.5 w-full rounded-full bg-[#2a2a2a] overflow-hidden">
         <div
-          className="h-full bg-[#3b82f6] transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="h-full bg-white transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -452,7 +499,7 @@ export function WidgetRenderer({
         {tasks.map((task) => (
           <li
             key={task.id}
-            className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#141415] px-3 py-2 text-xs"
+            className="flex items-center justify-between gap-2 rounded-xl border border-[#2a2a2a] bg-[#0a0a0a] px-3 py-2 text-xs"
           >
             <button
               type="button"
@@ -461,18 +508,18 @@ export function WidgetRenderer({
             >
               <span
                 className={cn(
-                  "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                  "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
                   task.done
-                    ? "border-[#3b82f6] bg-[#3b82f6] text-white"
-                    : "border-white/20 bg-transparent"
+                    ? "border-white bg-white text-[#0a0a0a]"
+                    : "border-[#3a3a3c] bg-transparent"
                 )}
               >
-                {task.done && <Check className="h-3 w-3" strokeWidth={2} />}
+                {task.done && <Check className="h-2.5 w-2.5" strokeWidth={2.5} />}
               </span>
               <span
                 className={cn(
                   "truncate",
-                  task.done ? "line-through text-[#85858b]" : "text-[#ededed]"
+                  task.done ? "line-through text-[#6e6e73]" : "text-white"
                 )}
               >
                 {task.text}
@@ -483,7 +530,7 @@ export function WidgetRenderer({
                 type="button"
                 onClick={() => deleteTask(task.id)}
                 aria-label={`Delete task ${task.text}`}
-                className="text-[#85858b] hover:text-[#e5484d] cursor-pointer"
+                className="text-[#6e6e73] hover:text-[#e5484d] cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
               </button>
@@ -500,11 +547,11 @@ export function WidgetRenderer({
             onChange={(e) => setNewTaskText(e.target.value)}
             placeholder="Add task"
             aria-label="New task text"
-            className="h-8 flex-1 rounded-lg border border-white/[0.08] bg-[#141415] px-2.5 text-xs text-[#ededed] placeholder:text-[#85858b] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#3b82f6]"
+            className="h-8 min-w-0 flex-1 rounded-full border border-[#2a2a2a] bg-[#0a0a0a] px-3 text-xs text-white placeholder:text-[#6e6e73] focus:border-[#3b9eff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e8eff]"
           />
           <button
             type="submit"
-            className="h-8 rounded-lg bg-[#232325] border border-white/[0.08] px-3 text-xs font-medium text-[#ededed] hover:bg-[#2c2c30] cursor-pointer"
+            className="h-8 whitespace-nowrap shrink-0 rounded-full border border-[#2a2a2a] bg-[#1f1f1f] px-3 sm:px-3.5 text-[11px] sm:text-xs font-medium text-white hover:border-[#3a3a3c] cursor-pointer"
           >
             Add
           </button>

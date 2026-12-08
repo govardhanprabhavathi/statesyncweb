@@ -56,6 +56,7 @@ export const workspaceService = {
       uiState: WorkspaceUiState;
       deviceId?: string;
       deviceName?: string;
+      sourceTabId?: string;
     }
   ): Promise<{ success: boolean; state: WorkspaceStateRecord }> {
     return apiRequest(`/workspaces/${id}/state`, { method: "PUT", body: input });
@@ -66,6 +67,7 @@ export const workspaceService = {
     workspaceId: string;
     deviceId: string;
     deviceName: string;
+    sourceTabId?: string;
     baseRevision: number;
     clientState: { widgets: WidgetItem[]; uiState: WorkspaceUiState };
     changedKeys: string[];
@@ -84,6 +86,7 @@ export const workspaceService = {
       workspaceId: string;
       deviceId: string;
       deviceName: string;
+      sourceTabId?: string;
       baseRevision: number;
       clientState: { widgets: WidgetItem[]; uiState: WorkspaceUiState };
       changedKeys: string[];

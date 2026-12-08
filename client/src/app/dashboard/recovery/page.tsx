@@ -12,6 +12,7 @@ import {
   StatusDot,
   SurfaceCard,
 } from "@/components/ui/ConsolePrimitives";
+import { CardGridSkeleton, ListRowsSkeleton } from "@/components/ui/Skeleton";
 import { db } from "@/database/db";
 import { workspaceService } from "@/services/workspaceService";
 import type { RecoverableSession, StateHistoryItem } from "@/types/workspace";
@@ -106,7 +107,7 @@ function RecoveryContent() {
       />
 
       {localDirtyCount > 0 && (
-        <div className="rounded-xl border border-[#e5a93c]/30 bg-[#e5a93c]/10 px-4 py-3 text-xs text-[#ededed] flex items-center justify-between gap-4">
+        <div className="rounded-2xl border border-[#e5a93c]/30 bg-[#e5a93c]/10 px-4 py-3 text-xs text-white flex flex-wrap items-center justify-between gap-3">
           <span>
             {localDirtyCount} workspace(s) have unsynchronized changes stored in
             local IndexedDB
@@ -116,12 +117,12 @@ function RecoveryContent() {
       )}
 
       <SurfaceCard className="space-y-4">
-        <h2 className="text-base font-medium text-[#ededed]">
+        <h2 className="text-base font-medium text-white">
           Recoverable sessions
         </h2>
 
         {loading ? (
-          <div className="h-32 rounded-lg bg-[#141415]" />
+          <CardGridSkeleton count={2} columns="grid-cols-1 md:grid-cols-2" />
         ) : sessions.length === 0 ? (
           <EmptyPanel
             title="No workspace sessions found"
@@ -132,14 +133,14 @@ function RecoveryContent() {
             {sessions.map((session) => (
               <div
                 key={session.workspaceId}
-                className="rounded-xl border border-white/[0.08] bg-[#141415] p-4 space-y-3"
+                className="rounded-2xl border border-[#2a2a2a] bg-[#0a0a0a] p-4 space-y-3"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-1">
-                    <h3 className="text-sm font-medium text-[#ededed]">
+                    <h3 className="text-sm font-medium text-white">
                       {session.workspaceName}
                     </h3>
-                    <p className="text-xs text-[#a1a1a6] tabular-nums">
+                    <p className="text-xs text-[#8e8e93] tabular-nums">
                       Stage: <span className="capitalize">{session.workflowStage}</span>{" "}
                       &middot; Tab: {session.activeTab} &middot; Scroll:{" "}
                       {session.scrollY}px
@@ -155,8 +156,8 @@ function RecoveryContent() {
                   />
                 </div>
 
-                <div className="flex flex-wrap gap-3 text-xs text-[#85858b] tabular-nums">
-                  <span className="font-mono text-[#a1a1a6]">
+                <div className="flex flex-wrap gap-3 text-xs text-[#6e6e73] tabular-nums">
+                  <span className="font-mono text-[#a8a8a8]">
                     rev {session.revision}
                   </span>
                   <span>{session.widgetCount} widgets</span>
@@ -168,13 +169,13 @@ function RecoveryContent() {
                   )}
                 </div>
 
-                <div className="flex items-center justify-between pt-3 border-t border-white/[0.08]">
-                  <span className="text-xs text-[#85858b] tabular-nums">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#2a2a2a]">
+                  <span className="text-xs text-[#6e6e73] tabular-nums">
                     {new Date(session.lastOpenedAt).toLocaleString()}
                   </span>
                   <Link
                     href={`/dashboard/workspaces/${session.workspaceId}`}
-                    className="inline-flex h-8 items-center rounded-lg bg-[#ededed] px-3 text-xs font-medium text-[#141415] hover:bg-white transition-colors duration-150"
+                    className="inline-flex h-8 items-center whitespace-nowrap shrink-0 rounded-full bg-white px-3 sm:px-3.5 text-[11px] sm:text-xs font-medium text-[#0a0a0a] hover:bg-[#ededed] transition-colors duration-150"
                   >
                     Reconstruct
                   </Link>
@@ -186,14 +187,16 @@ function RecoveryContent() {
       </SurfaceCard>
 
       <SurfaceCard className="space-y-4">
-        <h2 className="text-base font-medium text-[#ededed]">
+        <h2 className="text-base font-medium text-white">
           Recent state snapshots
         </h2>
 
-        {snapshots.length === 0 ? (
-          <p className="text-xs text-[#85858b]">No snapshots created yet</p>
+        {loading ? (
+          <ListRowsSkeleton rows={3} />
+        ) : snapshots.length === 0 ? (
+          <p className="text-xs text-[#6e6e73]">No snapshots created yet</p>
         ) : (
-          <div className="divide-y divide-white/[0.06]">
+          <div className="divide-y divide-[#2a2a2a]">
             {snapshots.map((snap) => {
               const wsName =
                 typeof snap.workspaceId === "object" && snap.workspaceId !== null
@@ -206,17 +209,17 @@ function RecoveryContent() {
                 >
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2 flex-wrap text-sm">
-                      <span className="text-xs font-medium text-[#a1a1a6]">
+                      <span className="text-xs font-medium text-[#8e8e93]">
                         {wsName}
                       </span>
-                      <span className="font-medium text-[#ededed]">
+                      <span className="font-medium text-white">
                         {snap.label}
                       </span>
-                      <span className="font-mono text-xs text-[#85858b] tabular-nums">
+                      <span className="font-mono text-xs text-[#6e6e73] tabular-nums">
                         rev {snap.revision}
                       </span>
                     </div>
-                    <p className="text-xs text-[#85858b] tabular-nums">
+                    <p className="text-xs text-[#6e6e73] tabular-nums">
                       {new Date(snap.createdAt).toLocaleString()} &middot;{" "}
                       {snap.statePayload?.widgets?.length ?? 0} widgets &middot;{" "}
                       {snap.statePayload?.uiState?.workflowStage ?? "building"}

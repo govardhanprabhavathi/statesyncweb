@@ -7,7 +7,7 @@ import { User, PublicUser } from "../models/User";
 import { Workspace } from "../models/Workspace";
 import { applySyncOperation, ClientStatePayload } from "../services/syncService";
 import { AUTH_COOKIE_NAME, verifyAuthToken } from "../utils/token";
-import { setSocketServer } from "./ioRegistry";
+import { emitWorkspacesUpdated, setSocketServer } from "./ioRegistry";
 
 interface AuthenticatedSocket extends Socket {
   data: {
@@ -192,6 +192,47 @@ export function initializeSocketServer(httpServer: http.Server): Server {
     });
 
     socket.on(
+      "workspace:live_patch",
+      async (payload: {
+        workspaceId: string;
+        widgets: ClientStatePayload["widgets"];
+        uiState: ClientStatePayload["uiState"];
+        changedKeys?: string[];
+        sourceDeviceId?: string;
+        sourceTabId?: string;
+      }) => {
+        try {
+          const workspaceId = String(payload?.workspaceId ?? "");
+          if (!workspaceId) return;
+
+          const roomName = `workspace:${workspaceId}`;
+          if (!socket.rooms.has(roomName)) {
+            const workspace = await Workspace.findOne({
+              _id: workspaceId,
+              ownerId: user.id,
+            }).select("_id");
+            if (!workspace) return;
+            await socket.join(roomName);
+          }
+
+          socket.to(roomName).emit("workspace:live_patch", {
+            workspaceId,
+            widgets: Array.isArray(payload.widgets) ? payload.widgets : [],
+            uiState: payload.uiState,
+            changedKeys: Array.isArray(payload.changedKeys)
+              ? payload.changedKeys
+              : [],
+            sourceDeviceId: payload.sourceDeviceId ?? socket.data.deviceKey ?? null,
+            sourceTabId: payload.sourceTabId ?? null,
+            sentAt: Date.now(),
+          });
+        } catch {
+          // Ignore transient live relay errors
+        }
+      }
+    );
+
+    socket.on(
       "sync:push",
       async (
         payload: {
@@ -199,6 +240,7 @@ export function initializeSocketServer(httpServer: http.Server): Server {
           workspaceId: string;
           deviceId: string;
           deviceName?: string;
+          sourceTabId?: string;
           baseRevision: number;
           clientState: ClientStatePayload;
           changedKeys?: string[];
@@ -236,9 +278,11 @@ export function initializeSocketServer(httpServer: http.Server): Server {
               workspaceId: payload.workspaceId,
               state: result.state,
               sourceDeviceId: payload.deviceId,
+              sourceTabId: payload.sourceTabId ?? null,
               outcome: result.outcome,
               autoMergedFields: result.autoMergedFields,
             });
+            emitWorkspacesUpdated(user.id, "updated", payload.workspaceId);
           }
 
           ack?.({

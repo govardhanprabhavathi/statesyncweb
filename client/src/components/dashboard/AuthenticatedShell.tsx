@@ -20,6 +20,12 @@ import {
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { StatusDot } from "@/components/ui/ConsolePrimitives";
+import { GrainyShimmerShape } from "@/components/ui/GrainyShimmerShape";
+import { DashboardShellSkeleton } from "@/components/ui/Skeleton";
+import {
+  DARK_SHIMMER_PILL_SURFACE,
+  MetallicShimmerLayers,
+} from "@/components/ui/MetallicShimmer";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { syncClientService } from "@/services/syncClientService";
@@ -104,7 +110,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
     <nav className="flex-1 px-3 py-4 overflow-y-auto" aria-label="Workspace navigation">
       {NAV_GROUPS.map((group, groupIndex) => (
         <div key={group.label} className={groupIndex === 0 ? "mt-1" : "mt-6"}>
-          <p className="px-3 mb-2 text-xs font-normal text-[#85858b]">
+          <p className="px-3 mb-2 text-[11px] font-medium uppercase tracking-[0.06em] text-[#6e6e73]">
             {group.label}
           </p>
           <div className="space-y-1">
@@ -123,17 +129,17 @@ function ShellInner({ children }: { children: React.ReactNode }) {
                     if (closeOnClick) setMobileMenuOpen(false);
                   }}
                   className={cn(
-                    "flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm transition-colors duration-150",
+                    "flex h-9 items-center gap-2.5 rounded-xl px-3 text-sm transition-colors duration-150",
                     isActive
-                      ? "bg-[#232325] font-medium text-[#ededed] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                      : "font-normal text-[#a1a1a6] hover:bg-[#19191b] hover:text-[#ededed]"
+                      ? "border border-white/[0.14] bg-white/[0.08] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                      : "border border-transparent font-normal text-white/55 hover:bg-white/[0.04] hover:text-white"
                   )}
                 >
                   <span className="flex w-4 shrink-0 items-center justify-center">
                     <Icon
                       className={cn(
                         "h-4 w-4",
-                        isActive ? "text-[#ededed]" : "text-[#85858b]"
+                        isActive ? "text-white" : "text-[#6e6e73]"
                       )}
                       strokeWidth={1.5}
                       aria-hidden="true"
@@ -166,20 +172,20 @@ function ShellInner({ children }: { children: React.ReactNode }) {
         : "Connected";
 
   return (
-    <div className="min-h-screen bg-[#141415] text-[#ededed] flex">
+    <div className="min-h-screen bg-black text-white flex relative">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col border-r border-white/[0.08] bg-[#0f0f10] shrink-0">
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col border-r border-white/[0.08] bg-black/80 backdrop-blur-xl shrink-0 relative z-20">
         <div className="h-14 flex items-center px-4 border-b border-white/[0.08]">
           <BrandLogo href="/dashboard" variant="dark" />
         </div>
 
         {renderNav()}
 
-        <div className="p-4 border-t border-white/[0.08] space-y-3">
-          <div className="rounded-xl border border-white/[0.08] bg-[#19191b] p-3.5 space-y-2">
+        <div className="p-4 border-t border-white/[0.08]">
+          <div className="rounded-2xl border border-white/[0.1] bg-white/[0.04] backdrop-blur-xl p-3.5 space-y-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-[#85858b]">Sync queue</span>
-              <span className="font-mono text-[#ededed] tabular-nums">
+              <span className="text-white/55">Sync queue</span>
+              <span className="font-mono text-white tabular-nums">
                 {pendingQueueCount}
               </span>
             </div>
@@ -188,8 +194,12 @@ function ShellInner({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => void syncClientService.flushQueue()}
-                className="w-full h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#232325] text-xs font-medium text-[#ededed] hover:bg-[#2c2c30] cursor-pointer"
+                className={cn(
+                  "w-full h-8 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-[11px] sm:text-xs font-medium cursor-pointer",
+                  DARK_SHIMMER_PILL_SURFACE
+                )}
               >
+                <MetallicShimmerLayers compact />
                 <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
                 Replay queued ops
               </button>
@@ -202,17 +212,17 @@ function ShellInner({ children }: { children: React.ReactNode }) {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/60"
+            className="fixed inset-0 bg-black/80 backdrop-blur-sm"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 flex w-64 flex-col border-r border-white/[0.08] bg-[#0f0f10]">
+          <aside className="relative z-10 flex w-64 flex-col border-r border-white/[0.08] bg-black/95 backdrop-blur-2xl">
             <div className="h-14 flex items-center justify-between px-4 border-b border-white/[0.08]">
               <BrandLogo href="/dashboard" variant="dark" />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close navigation menu"
-                className="rounded-lg p-1.5 text-[#a1a1a6] hover:bg-[#19191b] hover:text-[#ededed] cursor-pointer"
+                className="rounded-full p-1.5 text-white/60 hover:bg-white/[0.08] hover:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
@@ -223,14 +233,22 @@ function ShellInner({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-14 border-b border-white/[0.08] bg-[#141415]/95 backdrop-blur-sm px-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+      <div className="flex-1 flex flex-col min-w-0 relative overflow-hidden">
+        {pathname?.replace(/\/+$/, "") === "/dashboard/workspaces" && (
+          <GrainyShimmerShape
+            variant="hero-arcs"
+            palette="cyan"
+            interactive={false}
+            className="fixed inset-0 opacity-25 pointer-events-none z-0"
+          />
+        )}
+        <header className="sticky top-0 z-30 h-14 border-b border-white/[0.08] bg-black/75 backdrop-blur-xl px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#19191b] text-[#a1a1a6] hover:text-[#ededed] cursor-pointer"
+              className="lg:hidden inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.05] text-white/75 hover:text-white cursor-pointer"
             >
               <Menu className="h-4 w-4" strokeWidth={1.5} />
             </button>
@@ -240,22 +258,26 @@ function ShellInner({ children }: { children: React.ReactNode }) {
             {activeConflict && (
               <Link
                 href="/dashboard/conflicts"
-                className="text-xs font-medium text-[#e5484d] hover:underline"
+                className="whitespace-nowrap text-[11px] sm:text-xs font-medium text-[#ff6b70] hover:underline"
               >
                 Resolve conflict
               </Link>
             )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <Link
               href="/dashboard/settings"
-              className="hidden sm:flex items-center gap-2.5 rounded-lg border border-white/[0.08] bg-[#19191b] px-2.5 py-1 hover:bg-[#232325] transition-colors duration-150"
+              className={cn(
+                "hidden sm:flex items-center gap-2 rounded-full pl-1.5 pr-3 py-1",
+                DARK_SHIMMER_PILL_SURFACE
+              )}
             >
-              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#232325] text-xs font-medium text-[#ededed]">
+              <MetallicShimmerLayers compact />
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/[0.12] text-[11px] font-medium text-white">
                 {initials}
               </span>
-              <span className="text-xs font-medium text-[#ededed] max-w-36 truncate">
+              <span className="text-xs font-medium text-white max-w-36 truncate">
                 {user.name}
               </span>
             </Link>
@@ -263,7 +285,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
             <Link
               href="/dashboard/settings"
               aria-label="Account settings"
-              className="sm:hidden inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#19191b] text-[#a1a1a6]"
+              className="sm:hidden inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.05] text-white/75"
             >
               <UserIcon className="h-4 w-4" strokeWidth={1.5} />
             </Link>
@@ -272,17 +294,21 @@ function ShellInner({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={handleLogout}
               disabled={isLoggingOut}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191b] px-3 text-xs font-medium text-[#a1a1a6] transition-colors duration-150 hover:bg-[#232325] hover:text-[#ededed] disabled:opacity-50 cursor-pointer"
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full px-3 sm:px-3.5 text-[11px] sm:text-xs font-medium text-white/75 disabled:opacity-50 cursor-pointer",
+                DARK_SHIMMER_PILL_SURFACE
+              )}
             >
+              <MetallicShimmerLayers compact />
               <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-              <span className="hidden sm:inline">
+              <span className="hidden sm:inline whitespace-nowrap">
                 {isLoggingOut ? "Signing out" : "Log out"}
               </span>
             </button>
           </div>
         </header>
 
-        <main className="flex-1 p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main className="relative z-10 flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
           {children}
         </main>
       </div>
@@ -293,7 +319,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
 export function AuthenticatedShell({ children }: { children: React.ReactNode }) {
   return (
     <ProtectedRoute>
-      <Suspense fallback={<div className="min-h-screen bg-[#141415]" />}>
+      <Suspense fallback={<DashboardShellSkeleton />}>
         <ShellInner>{children}</ShellInner>
       </Suspense>
     </ProtectedRoute>

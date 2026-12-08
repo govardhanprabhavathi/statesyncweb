@@ -3,7 +3,7 @@
 import React from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Maximize2, Trash2 } from "lucide-react";
+import { GripHorizontal, Maximize2, SlidersHorizontal, Trash2 } from "lucide-react";
 import { WidgetRenderer } from "@/components/editor/WidgetRenderer";
 import { cn } from "@/lib/utils";
 import type { WidgetItem } from "@/types/workspace";
@@ -13,19 +13,20 @@ interface SortableWidgetCardProps {
   isSelected: boolean;
   readOnly?: boolean;
   onSelect: () => void;
+  onConfigure?: () => void;
   onUpdateConfig: (patchConfig: Record<string, unknown>) => void;
   onCycleSpan: () => void;
   onRemove: () => void;
 }
 
 const TYPE_LABELS: Record<WidgetItem["type"], string> = {
-  text: "Text note",
-  bar: "Bar chart",
-  line: "Line chart",
-  pie: "Pie chart",
-  table: "Data table",
-  calculator: "Calculator",
-  task: "Checklist",
+  text: "NOTE",
+  bar: "BAR CHART",
+  line: "LINE CHART",
+  pie: "PIE CHART",
+  table: "TABLE",
+  calculator: "CALCULATOR",
+  task: "CHECKLIST",
 };
 
 export function SortableWidgetCard({
@@ -33,6 +34,7 @@ export function SortableWidgetCard({
   isSelected,
   readOnly = false,
   onSelect,
+  onConfigure,
   onUpdateConfig,
   onCycleSpan,
   onRemove,
@@ -64,33 +66,33 @@ export function SortableWidgetCard({
       style={style}
       onClick={onSelect}
       className={cn(
-        "rounded-xl border bg-[#19191b] p-5 transition-colors duration-150 flex flex-col gap-3",
+        "rounded-2xl border bg-[#080a0f]/85 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors duration-200 flex flex-col gap-3",
         spanClass,
-        isDragging && "opacity-60 border-[#3b82f6] z-20",
+        isDragging && "opacity-60 border-white z-20",
         isSelected
           ? "border-[#3b82f6]"
-          : "border-white/[0.08] hover:border-white/[0.14]"
+          : "border-white/[0.1] hover:border-white/[0.16]"
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           {!readOnly && (
             <button
               type="button"
               {...attributes}
               {...listeners}
               aria-label={`Drag ${widget.title}`}
-              className="rounded-md p-1 text-[#85858b] hover:bg-[#232325] hover:text-[#ededed] cursor-grab active:cursor-grabbing"
+              className="rounded-lg p-1 text-[#6e6e73] hover:bg-[#1f1f1f] hover:text-white cursor-grab active:cursor-grabbing"
             >
-              <GripVertical className="h-4 w-4" strokeWidth={1.5} />
+              <GripHorizontal className="h-4 w-4" strokeWidth={1.5} />
             </button>
           )}
           <div className="min-w-0">
-            <h3 className="text-sm font-medium text-[#ededed] truncate">
+            <h3 className="text-sm font-medium text-white truncate">
               {widget.title}
             </h3>
-            <span className="text-xs text-[#85858b] tabular-nums">
-              {TYPE_LABELS[widget.type]} &middot; {widget.colSpan} col
+            <span className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#6e6e73] tabular-nums">
+              {TYPE_LABELS[widget.type]} &middot; {widget.colSpan} COL
             </span>
           </div>
         </div>
@@ -100,23 +102,34 @@ export function SortableWidgetCard({
             className="flex items-center gap-1"
             onClick={(e) => e.stopPropagation()}
           >
+            {onConfigure && (
+              <button
+                type="button"
+                onClick={onConfigure}
+                title="Edit widget properties"
+                aria-label={`Configure ${widget.title}`}
+                className="rounded-full p-1.5 text-[#6e6e73] hover:bg-[#1f1f1f] hover:text-white cursor-pointer"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
+              </button>
+            )}
             <button
               type="button"
               onClick={onCycleSpan}
               title="Resize width"
               aria-label={`Resize ${widget.title}`}
-              className="rounded-lg p-1.5 text-[#85858b] hover:bg-[#232325] hover:text-[#ededed] cursor-pointer"
+              className="rounded-full p-1.5 text-[#6e6e73] hover:bg-[#1f1f1f] hover:text-white cursor-pointer"
             >
-              <Maximize2 className="h-4 w-4" strokeWidth={1.5} />
+              <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
             <button
               type="button"
               onClick={onRemove}
               title="Delete widget"
               aria-label={`Delete ${widget.title}`}
-              className="rounded-lg p-1.5 text-[#85858b] hover:bg-[#e5484d]/10 hover:text-[#e5484d] cursor-pointer"
+              className="rounded-full p-1.5 text-[#6e6e73] hover:bg-[#e5484d]/10 hover:text-[#e5484d] cursor-pointer"
             >
-              <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
           </div>
         )}

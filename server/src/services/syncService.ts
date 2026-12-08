@@ -81,6 +81,13 @@ function mergeNonOverlappingStates(
   clientState: ClientStatePayload,
   clientChangedKeys: string[]
 ): ClientStatePayload {
+  if (
+    clientChangedKeys.length === 0 ||
+    clientChangedKeys.includes("workspace.state")
+  ) {
+    return clientState;
+  }
+
   const widgetMap = new Map<string, WidgetItem>(
     serverState.widgets.map((w) => [w.id, w])
   );
@@ -100,9 +107,26 @@ function mergeNonOverlappingStates(
     }
   }
 
-  const mergedWidgets = Array.from(widgetMap.values()).sort(
-    (a, b) => a.order - b.order
-  );
+  if (clientChangedKeys.includes("widgets.order")) {
+    const clientOrderMap = new Map<string, number>(
+      clientState.widgets.map((w, idx) => [w.id, idx])
+    );
+    const maxClientOrder = clientState.widgets.length;
+    let extraOffset = 0;
+    for (const [id, widget] of widgetMap.entries()) {
+      const targetOrder = clientOrderMap.get(id);
+      if (targetOrder !== undefined) {
+        widgetMap.set(id, { ...widget, order: targetOrder });
+      } else {
+        widgetMap.set(id, { ...widget, order: maxClientOrder + extraOffset });
+        extraOffset += 1;
+      }
+    }
+  }
+
+  const mergedWidgets = Array.from(widgetMap.values())
+    .sort((a, b) => a.order - b.order)
+    .map((w, idx) => ({ ...w, order: idx }));
 
   const mergedUi: WorkspaceUiState = {
     ...serverState.uiState,
@@ -134,16 +158,6 @@ function mergeNonOverlappingStates(
     widgets: mergedWidgets,
     uiState: mergedUi,
   };
-}
-
-function isConflictingKey(key: string): boolean {
-  // Ephemeral scroll/panel toggles shouldn't block work; widget edits, workflow stage, and drafts are conflict-checked
-  return (
-    key.startsWith("widget:") ||
-    key === "widgets.order" ||
-    key === "ui.workflowStage" ||
-    key.startsWith("ui.unsavedInputs.")
-  );
 }
 
 export async function applySyncOperation(
@@ -238,124 +252,45 @@ export async function applySyncOperation(
     };
   }
 
-  // Concurrent modification: compare changed keys since baseRevision
-  const interveningOps = await SyncOperation.find({
-    workspaceId: workspace._id,
-    ownerId: params.ownerId,
-    resultingRevision: { $gt: params.baseRevision },
-    status: { $in: ["applied", "auto_merged"] },
-  }).lean();
-
-  const serverChangedKeySet = new Set<string>();
-  for (const op of interveningOps) {
-    for (const key of op.changedKeys ?? []) {
-      serverChangedKeySet.add(key);
-    }
-  }
-
-  const overlappingConflicts = changedKeys.filter(
-    (key) => isConflictingKey(key) && serverChangedKeySet.has(key)
+  // Concurrent / stale baseRevision: apply Last-Write-Wins field/widget merge directly with zero conflicts
+  const serverSnapshot: ClientStatePayload = {
+    widgets: state.widgets,
+    uiState: state.uiState,
+  };
+  const merged = mergeNonOverlappingStates(
+    serverSnapshot,
+    cleanClient,
+    changedKeys
   );
 
-  // If no substantive field conflicts, auto-merge safely
-  if (overlappingConflicts.length === 0 && changedKeys.length > 0) {
-    const serverSnapshot: ClientStatePayload = {
-      widgets: state.widgets,
-      uiState: state.uiState,
-    };
-    const merged = mergeNonOverlappingStates(
-      serverSnapshot,
-      cleanClient,
-      changedKeys
-    );
+  const nextRevision = state.revision + 1;
+  state.revision = nextRevision;
+  state.widgets = merged.widgets;
+  state.uiState = merged.uiState;
+  state.sessionMeta = {
+    lastDeviceId: params.deviceId,
+    lastDeviceName: params.deviceName,
+    isDirty: false,
+    interrupted: false,
+    lastCapturedAt: new Date(),
+  };
+  await state.save();
 
-    const nextRevision = state.revision + 1;
-    state.revision = nextRevision;
-    state.widgets = merged.widgets;
-    state.uiState = merged.uiState;
-    state.sessionMeta = {
-      lastDeviceId: params.deviceId,
-      lastDeviceName: params.deviceName,
-      isDirty: false,
-      interrupted: false,
-      lastCapturedAt: new Date(),
-    };
-    await state.save();
+  workspace.currentRevision = nextRevision;
+  workspace.widgetCount = merged.widgets.length;
+  workspace.lastOpenedAt = new Date();
+  workspace.lastModifiedByDeviceId = params.deviceId;
+  await workspace.save();
 
-    workspace.currentRevision = nextRevision;
-    workspace.widgetCount = merged.widgets.length;
-    workspace.lastModifiedByDeviceId = params.deviceId;
-    await workspace.save();
-
-    await SyncOperation.create({
-      operationId: params.operationId,
-      workspaceId: workspace._id,
-      ownerId: params.ownerId,
-      deviceId: params.deviceId,
-      baseRevision: params.baseRevision,
-      resultingRevision: nextRevision,
-      opType: params.opType ?? "PATCH_STATE",
-      changedKeys,
-      payload: { autoMerged: true },
-      status: "auto_merged",
-    });
-
-    await StateHistory.create({
-      workspaceId: workspace._id,
-      ownerId: params.ownerId,
-      revision: nextRevision,
-      snapshotType: "merge",
-      label: `Auto-merged concurrent changes (rev ${nextRevision})`,
-      deviceId: params.deviceId,
-      deviceName: params.deviceName,
-      statePayload: merged,
-    });
-
-    return {
-      outcome: "auto_merged",
-      state,
-      autoMergedFields: changedKeys,
-    };
-  }
-
-  // True conflict: preserve both versions and create ConflictRecord
-  const conflictingFields =
-    overlappingConflicts.length > 0
-      ? overlappingConflicts
-      : ["workspace.state"];
-
-  await StateHistory.create({
-    workspaceId: workspace._id,
-    ownerId: params.ownerId,
-    revision: state.revision,
-    snapshotType: "conflict_backup",
-    label: `Conflict backup before device ${params.deviceName}`,
-    deviceId: params.deviceId,
-    deviceName: params.deviceName,
-    statePayload: {
-      widgets: cleanClient.widgets,
-      uiState: cleanClient.uiState,
-    },
-  });
-
-  const conflict = await ConflictRecord.create({
-    workspaceId: workspace._id,
-    ownerId: params.ownerId,
-    deviceId: params.deviceId,
-    deviceName: params.deviceName,
-    baseRevision: params.baseRevision,
-    serverRevision: state.revision,
-    conflictingFields,
-    autoMergedFields: changedKeys.filter(
-      (k) => !conflictingFields.includes(k)
-    ),
-    localState: cleanClient,
-    serverState: {
-      widgets: state.widgets,
-      uiState: state.uiState,
-    },
-    status: "open",
-  });
+  // Auto-close any legacy open conflicts on this workspace so live sync stays unblocked
+  await ConflictRecord.updateMany(
+    { workspaceId: workspace._id, ownerId: params.ownerId, status: "open" },
+    {
+      status: "resolved",
+      resolutionStrategy: "keep_local",
+      resolvedAt: new Date(),
+    }
+  );
 
   await SyncOperation.create({
     operationId: params.operationId,
@@ -363,17 +298,30 @@ export async function applySyncOperation(
     ownerId: params.ownerId,
     deviceId: params.deviceId,
     baseRevision: params.baseRevision,
-    resultingRevision: state.revision,
+    resultingRevision: nextRevision,
     opType: params.opType ?? "PATCH_STATE",
     changedKeys,
-    payload: { conflictId: conflict._id.toString() },
-    status: "conflict",
+    payload: { directMerge: true },
+    status: "auto_merged",
   });
 
+  if (nextRevision % 5 === 0) {
+    await StateHistory.create({
+      workspaceId: workspace._id,
+      ownerId: params.ownerId,
+      revision: nextRevision,
+      snapshotType: "auto",
+      label: `Auto checkpoint (rev ${nextRevision})`,
+      deviceId: params.deviceId,
+      deviceName: params.deviceName,
+      statePayload: merged,
+    });
+  }
+
   return {
-    outcome: "conflict",
-    conflict,
-    serverState: state,
+    outcome: "auto_merged",
+    state,
+    autoMergedFields: changedKeys,
   };
 }
 

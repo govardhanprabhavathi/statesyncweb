@@ -10,6 +10,8 @@ import {
   PageHeader,
   SurfaceCard,
 } from "@/components/ui/ConsolePrimitives";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { ListRowsSkeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/utils";
 import { workspaceService } from "@/services/workspaceService";
 import type {
@@ -87,7 +89,7 @@ function HistoryContent() {
             value={selectedWs}
             onChange={(e) => handleWorkspaceFilterChange(e.target.value)}
             aria-label="Filter by workspace"
-            className="h-9 rounded-lg border border-white/[0.08] bg-[#19191b] px-3 text-xs text-[#ededed] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+            className="h-9 rounded-full border border-[#2a2a2a] bg-[#161616] px-4 text-xs text-white focus:border-[#3b9eff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e8eff]"
           >
             <option value="">All workspaces</option>
             {workspaces.map((w) => (
@@ -99,35 +101,19 @@ function HistoryContent() {
         }
       />
 
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => setTab("snapshots")}
-          className={cn(
-            "h-9 rounded-lg px-3.5 text-xs font-medium transition-colors duration-150 cursor-pointer tabular-nums",
-            tab === "snapshots"
-              ? "bg-[#232325] text-[#ededed] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-              : "border border-white/[0.08] bg-[#19191b] text-[#a1a1a6] hover:text-[#ededed]"
-          )}
-        >
-          Snapshots ({snapshots.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("operations")}
-          className={cn(
-            "h-9 rounded-lg px-3.5 text-xs font-medium transition-colors duration-150 cursor-pointer tabular-nums",
-            tab === "operations"
-              ? "bg-[#232325] text-[#ededed] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-              : "border border-white/[0.08] bg-[#19191b] text-[#a1a1a6] hover:text-[#ededed]"
-          )}
-        >
-          Sync operations ({operations.length})
-        </button>
-      </div>
+      <SegmentedControl
+        surface="dark"
+        size="md"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "snapshots", label: "Snapshots", count: snapshots.length },
+          { value: "operations", label: "Sync operations", count: operations.length },
+        ]}
+      />
 
       {loading ? (
-        <div className="h-48 rounded-xl border border-white/[0.08] bg-[#19191b]" />
+        <ListRowsSkeleton rows={5} />
       ) : tab === "snapshots" ? (
         snapshots.length === 0 ? (
           <EmptyPanel
@@ -135,7 +121,7 @@ function HistoryContent() {
             description="Create a snapshot in any workspace editor to record a checkpoint"
           />
         ) : (
-          <SurfaceCard className="divide-y divide-white/[0.06] p-0 sm:p-0">
+          <SurfaceCard className="divide-y divide-[#2a2a2a] p-0 sm:p-0 overflow-hidden">
             {snapshots.map((snap) => {
               const wsName =
                 typeof snap.workspaceId === "object" && snap.workspaceId !== null
@@ -148,18 +134,18 @@ function HistoryContent() {
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2.5 flex-wrap text-sm">
-                      <span className="text-xs text-[#a1a1a6]">{wsName}</span>
-                      <span className="font-medium text-[#ededed]">
+                      <span className="text-xs text-[#8e8e93]">{wsName}</span>
+                      <span className="font-medium text-white">
                         {snap.label}
                       </span>
-                      <span className="font-mono text-xs text-[#85858b] tabular-nums">
+                      <span className="font-mono text-xs text-[#6e6e73] tabular-nums">
                         rev {snap.revision}
                       </span>
-                      <span className="rounded bg-[#232325] px-2 py-0.5 text-[11px] text-[#a1a1a6]">
+                      <span className="rounded-full border border-[#2a2a2a] bg-[#0a0a0a] px-2 py-0.5 font-mono text-[10px] uppercase text-[#8e8e93]">
                         {snap.snapshotType}
                       </span>
                     </div>
-                    <p className="text-xs text-[#85858b] tabular-nums">
+                    <p className="text-xs text-[#6e6e73] tabular-nums">
                       {new Date(snap.createdAt).toLocaleString()} &middot;{" "}
                       {snap.deviceName || "Server"} &middot;{" "}
                       {snap.statePayload?.widgets?.length ?? 0} widgets
@@ -186,9 +172,9 @@ function HistoryContent() {
           description="Synchronized edits and replays appear here"
         />
       ) : (
-        <div className="rounded-xl border border-white/[0.08] bg-[#19191b] overflow-x-auto">
+        <div className="rounded-2xl border border-[#2a2a2a] bg-[#161616] overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-white/[0.08] bg-[#141415] text-[#85858b]">
+            <thead className="border-b border-[#2a2a2a] bg-[#0a0a0a] text-[#6e6e73]">
               <tr>
                 <th className="px-4 py-3 font-medium">Workspace</th>
                 <th className="px-4 py-3 font-medium">Operation</th>
@@ -198,7 +184,7 @@ function HistoryContent() {
                 <th className="px-4 py-3 font-medium text-right">Timestamp</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.06]">
+            <tbody className="divide-y divide-[#2a2a2a]">
               {operations.map((op) => {
                 const wsName =
                   typeof op.workspaceId === "object" && op.workspaceId !== null
@@ -207,18 +193,18 @@ function HistoryContent() {
                 return (
                   <tr
                     key={op.id}
-                    className="hover:bg-[#232325]/60 transition-colors duration-150"
+                    className="hover:bg-[#1f1f1f]/60 transition-colors duration-150"
                   >
-                    <td className="px-4 py-3 font-medium text-[#ededed]">
+                    <td className="px-4 py-3 font-medium text-white">
                       {wsName}
                     </td>
-                    <td className="px-4 py-3 font-mono text-[#a1a1a6]">
+                    <td className="px-4 py-3 font-mono text-[#a8a8a8]">
                       {op.opType}
                     </td>
-                    <td className="px-4 py-3 font-mono text-[#ededed] tabular-nums">
+                    <td className="px-4 py-3 font-mono text-white tabular-nums">
                       {op.baseRevision} &rarr; {op.resultingRevision}
                     </td>
-                    <td className="px-4 py-3 text-[#85858b] max-w-56 truncate">
+                    <td className="px-4 py-3 text-[#6e6e73] max-w-56 truncate">
                       {op.changedKeys.join(", ") || "—"}
                     </td>
                     <td className="px-4 py-3">
@@ -235,7 +221,7 @@ function HistoryContent() {
                         {op.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right text-[#85858b] tabular-nums">
+                    <td className="px-4 py-3 text-right text-[#6e6e73] tabular-nums">
                       {new Date(op.createdAt).toLocaleString()}
                     </td>
                   </tr>

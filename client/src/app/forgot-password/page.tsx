@@ -5,8 +5,14 @@ import Link from "next/link";
 import { AlertCircle, ArrowLeft, CheckCircle2 } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { Button } from "@/components/ui/Button";
+import { GrainyShimmerShape } from "@/components/ui/GrainyShimmerShape";
 import { Input } from "@/components/ui/Input";
+import {
+  DARK_SHIMMER_PILL_SURFACE,
+  MetallicShimmerLayers,
+} from "@/components/ui/MetallicShimmer";
 import { ApiClientError } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { authService } from "@/services/authService";
 
 export default function ForgotPasswordPage() {
@@ -56,31 +62,36 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f7fa] text-[#111827] flex flex-col justify-between px-6 py-8">
-      <div className="mx-auto w-full max-w-md">
+    <div className="relative overflow-hidden min-h-screen bg-black text-white flex flex-col justify-between px-4 sm:px-6 py-6 sm:py-8">
+      <GrainyShimmerShape variant="orb" palette="violet-cyan" />
+      <div className="relative z-10 mx-auto w-full max-w-md">
         <Link
           href="/login"
-          className="inline-flex items-center gap-2 text-sm text-[#4b5565] hover:text-[#111827]"
+          className={cn(
+            "inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-full px-3.5 py-1.5 text-[11px] sm:text-xs font-medium text-white/75",
+            DARK_SHIMMER_PILL_SURFACE
+          )}
         >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+          <MetallicShimmerLayers compact />
+          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
           Back to sign in
         </Link>
       </div>
 
-      <div className="mx-auto w-full max-w-md my-8">
-        <div className="rounded-2xl border border-[#111827]/[0.09] bg-white p-8 shadow-[0_8px_24px_rgba(17,24,39,0.06)]">
-          <BrandLogo href="/" variant="light" />
-          <h1 className="mt-6 text-2xl font-medium tracking-[-0.02em] text-[#111827]">
+      <div className="relative z-10 mx-auto w-full max-w-md my-6 sm:my-8">
+        <div className="rounded-[28px] sm:rounded-[34px] border border-white/[0.14] bg-[#080a0f]/80 p-5 sm:p-8 backdrop-blur-2xl shadow-[0_32px_90px_rgba(0,0,0,0.85)] ring-1 ring-inset ring-white/[0.06]">
+          <BrandLogo href="/" variant="dark" />
+          <h1 className="mt-6 font-reference-serif text-3xl sm:text-[34px] leading-[1.04] font-normal tracking-[-0.025em] text-white">
             Reset your password
           </h1>
-          <p className="mt-1.5 text-sm text-[#4b5565]">
+          <p className="mt-1.5 text-sm text-white/60">
             Recover access to your StateSync Studio account
           </p>
 
           {error && (
             <div
               role="alert"
-              className="mt-5 flex items-start gap-2.5 rounded-lg border border-[#dc2626]/20 bg-[#dc2626]/5 px-3.5 py-3 text-sm text-[#dc2626]"
+              className="mt-5 flex items-start gap-2.5 rounded-xl border border-[#e5484d]/30 bg-[#e5484d]/10 px-3.5 py-3 text-sm text-[#ff6b70]"
             >
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.5} />
               <span>{error}</span>
@@ -88,7 +99,7 @@ export default function ForgotPasswordPage() {
           )}
 
           {info && step === "reset" && (
-            <div className="mt-5 rounded-lg border border-[#111827]/[0.08] bg-[#f5f7fa] px-3.5 py-3 text-xs text-[#4b5565]">
+            <div className="mt-5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 py-3 text-xs text-white/70">
               {info}
             </div>
           )}
@@ -96,16 +107,17 @@ export default function ForgotPasswordPage() {
           {step === "request" && (
             <form onSubmit={handleRequestToken} className="mt-6 space-y-4">
               <Input
+                surface="dark"
                 label="Account email address"
                 type="email"
                 required
-                placeholder="alex@company.com"
+                placeholder="you@studio.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
               <Button
                 type="submit"
-                variant="primary"
+                variant="dark-primary"
                 size="lg"
                 className="w-full"
                 isLoading={isLoading}
@@ -118,6 +130,7 @@ export default function ForgotPasswordPage() {
           {step === "reset" && (
             <form onSubmit={handleResetPassword} className="mt-6 space-y-4">
               <Input
+                surface="dark"
                 label="Reset token"
                 type="text"
                 required
@@ -126,6 +139,7 @@ export default function ForgotPasswordPage() {
                 onChange={(e) => setToken(e.target.value)}
               />
               <Input
+                surface="dark"
                 label="New password"
                 type="password"
                 required
@@ -136,7 +150,7 @@ export default function ForgotPasswordPage() {
               />
               <Button
                 type="submit"
-                variant="primary"
+                variant="dark-primary"
                 size="lg"
                 className="w-full"
                 isLoading={isLoading}
@@ -147,14 +161,14 @@ export default function ForgotPasswordPage() {
           )}
 
           {step === "done" && (
-            <div className="mt-6 rounded-xl border border-[#16a34a]/20 bg-[#16a34a]/5 p-5 text-center space-y-3">
-              <CheckCircle2 className="h-6 w-6 text-[#16a34a] mx-auto" strokeWidth={1.5} />
-              <p className="text-sm font-medium text-[#111827]">
+            <div className="mt-6 rounded-2xl border border-[#4cc38a]/25 bg-[#4cc38a]/10 p-5 text-center space-y-3">
+              <CheckCircle2 className="h-6 w-6 text-[#4cc38a] mx-auto" strokeWidth={1.5} />
+              <p className="text-sm font-medium text-white">
                 Password updated
               </p>
               <Link
                 href="/login"
-                className="inline-flex h-10 items-center justify-center rounded-lg bg-[#111827] px-5 text-sm font-medium text-white hover:bg-[#1f2937]"
+                className="inline-flex h-10 items-center justify-center whitespace-nowrap shrink-0 rounded-full bg-white px-5 sm:px-6 text-xs sm:text-sm font-medium text-[#0a0a0a] hover:bg-[#ededed] transition-colors duration-150"
               >
                 Sign in with new password
               </Link>
@@ -163,7 +177,7 @@ export default function ForgotPasswordPage() {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-md text-center text-xs text-[#6b7487]">
+      <div className="relative z-10 mx-auto w-full max-w-md text-center font-mono text-xs text-white/40">
         StateSync Studio
       </div>
     </div>

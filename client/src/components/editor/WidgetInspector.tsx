@@ -2,7 +2,9 @@
 
 import React from "react";
 import { Plus, SlidersHorizontal, Trash2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Stepper } from "@/components/ui/Stepper";
+import { Switch } from "@/components/ui/Switch";
 import type { WidgetItem, WorkflowStage, WorkspaceUiState } from "@/types/workspace";
 
 interface WidgetInspectorProps {
@@ -26,43 +28,34 @@ export function WidgetInspector({
   const scratchpadValue = String(uiState.unsavedInputs?.scratchpad ?? "");
 
   return (
-    <aside className="rounded-xl border border-white/[0.08] bg-[#19191b] p-4 space-y-5">
-      <div className="flex items-center gap-2 border-b border-white/[0.08] pb-3">
-        <SlidersHorizontal className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
-        <h2 className="text-sm font-medium text-[#ededed]">
-          Properties and state
-        </h2>
+    <aside className="rounded-2xl border border-[#2a2a2a] bg-[#161616] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] space-y-5">
+      <div className="flex items-center gap-2 border-b border-[#2a2a2a] pb-3">
+        <SlidersHorizontal className="h-4 w-4 text-[#6e6e73]" strokeWidth={1.5} />
+        <h2 className="text-sm font-medium text-white">Properties and state</h2>
       </div>
 
       <div className="space-y-2">
-        <span className="block text-xs font-medium text-[#a1a1a6]">
+        <span className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#6e6e73]">
           Workflow stage
         </span>
-        <div className="grid grid-cols-2 gap-1.5">
-          {(["draft", "building", "review", "ready"] as WorkflowStage[]).map(
-            (stage) => (
-              <button
-                key={stage}
-                type="button"
-                onClick={() => onSetWorkflowStage(stage)}
-                className={cn(
-                  "h-8 rounded-lg border px-2.5 text-xs font-medium capitalize transition-colors duration-150 cursor-pointer",
-                  uiState.workflowStage === stage
-                    ? "border-[#3b82f6] bg-[#232325] text-[#ededed]"
-                    : "border-white/[0.08] bg-[#141415] text-[#85858b] hover:text-[#ededed]"
-                )}
-              >
-                {stage}
-              </button>
-            )
-          )}
-        </div>
+        <SegmentedControl
+          surface="dark"
+          value={uiState.workflowStage}
+          onChange={onSetWorkflowStage}
+          options={[
+            { value: "draft", label: "Draft" },
+            { value: "building", label: "Build" },
+            { value: "review", label: "Review" },
+            { value: "ready", label: "Ready" },
+          ]}
+          className="w-full justify-between"
+        />
       </div>
 
       <div className="space-y-1.5">
         <label
           htmlFor="session-scratchpad"
-          className="block text-xs font-medium text-[#a1a1a6]"
+          className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#6e6e73]"
         >
           Session draft scratchpad
         </label>
@@ -72,20 +65,20 @@ export function WidgetInspector({
           value={scratchpadValue}
           onChange={(e) => onSetUnsavedInput("scratchpad", e.target.value)}
           placeholder="Partial notes preserved across reloads"
-          className="w-full rounded-lg border border-white/[0.08] bg-[#141415] px-3 py-2 text-xs text-[#ededed] placeholder:text-[#85858b] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+          className="w-full rounded-xl border border-[#2a2a2a] bg-[#0a0a0a] px-3 py-2.5 text-xs text-white placeholder:text-[#6e6e73] focus:border-[#3b9eff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e8eff]"
         />
       </div>
 
       {!widget ? (
-        <div className="rounded-lg border border-dashed border-white/[0.08] bg-[#141415] p-4 text-center text-xs text-[#85858b]">
+        <div className="rounded-xl border border-dashed border-[#2a2a2a] bg-[#0a0a0a] p-4 text-center text-xs text-[#6e6e73]">
           Select any widget on the canvas to configure its layout and data
         </div>
       ) : (
-        <div className="space-y-4 border-t border-white/[0.08] pt-4">
+        <div className="space-y-4 border-t border-[#2a2a2a] pt-4">
           <div className="space-y-1.5">
             <label
               htmlFor="widget-title-input"
-              className="block text-xs font-medium text-[#a1a1a6]"
+              className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#6e6e73]"
             >
               Widget title
             </label>
@@ -96,58 +89,36 @@ export function WidgetInspector({
               onChange={(e) =>
                 onUpdateWidget(widget.id, { title: e.target.value })
               }
-              className="h-9 w-full rounded-lg border border-white/[0.08] bg-[#141415] px-3 text-xs text-[#ededed] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+              className="h-9 w-full rounded-xl border border-[#2a2a2a] bg-[#0a0a0a] px-3 text-xs text-white focus:border-[#3b9eff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e8eff]"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-[#a1a1a6]">
-                Columns
-              </span>
-              <div className="flex gap-1">
-                {([1, 2, 3] as const).map((span) => (
-                  <button
-                    key={span}
-                    type="button"
-                    onClick={() =>
-                      onUpdateWidget(widget.id, { colSpan: span })
-                    }
-                    className={cn(
-                      "flex-1 h-8 rounded-md border text-xs font-mono tabular-nums cursor-pointer",
-                      widget.colSpan === span
-                        ? "border-[#3b82f6] bg-[#232325] text-[#ededed]"
-                        : "border-white/[0.08] bg-[#141415] text-[#85858b]"
-                    )}
-                  >
-                    {span}
-                  </button>
-                ))}
-              </div>
-            </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-[#a8a8a8]">Columns</span>
+            <Stepper
+              surface="dark"
+              value={widget.colSpan}
+              min={1}
+              max={3}
+              onChange={(next) =>
+                onUpdateWidget(widget.id, { colSpan: next as 1 | 2 | 3 })
+              }
+              formatValue={(v) => `${v} col`}
+            />
+          </div>
 
-            <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-[#a1a1a6]">
-                Height
-              </span>
-              <div className="flex gap-1">
-                {(["sm", "md", "lg"] as const).map((h) => (
-                  <button
-                    key={h}
-                    type="button"
-                    onClick={() => onUpdateWidget(widget.id, { height: h })}
-                    className={cn(
-                      "flex-1 h-8 rounded-md border text-xs cursor-pointer",
-                      widget.height === h
-                        ? "border-[#3b82f6] bg-[#232325] text-[#ededed]"
-                        : "border-white/[0.08] bg-[#141415] text-[#85858b]"
-                    )}
-                  >
-                    {h}
-                  </button>
-                ))}
-              </div>
-            </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-[#a8a8a8]">Height</span>
+            <SegmentedControl
+              surface="dark"
+              value={widget.height}
+              onChange={(h) => onUpdateWidget(widget.id, { height: h })}
+              options={[
+                { value: "sm", label: "S" },
+                { value: "md", label: "M" },
+                { value: "lg", label: "L" },
+              ]}
+            />
           </div>
 
           {(widget.type === "bar" || widget.type === "line") && (
@@ -203,11 +174,9 @@ function ChartSeriesEditor({
   };
 
   return (
-    <div className="space-y-3 border-t border-white/[0.08] pt-3">
+    <div className="space-y-3 border-t border-[#2a2a2a] pt-3">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-[#a1a1a6]">
-          Series accent and points
-        </span>
+        <span className="text-xs text-[#a8a8a8]">Series accent</span>
         <input
           type="color"
           value={color}
@@ -215,24 +184,20 @@ function ChartSeriesEditor({
           onChange={(e) =>
             onUpdateWidget(widget.id, { config: { color: e.target.value } })
           }
-          className="h-6 w-8 rounded border border-white/[0.12] bg-transparent cursor-pointer"
+          className="h-6 w-8 rounded-md border border-[#2a2a2a] bg-transparent cursor-pointer"
         />
       </div>
 
       {widget.type === "line" && (
-        <label className="flex items-center justify-between text-xs text-[#ededed]">
-          <span>Smooth curve</span>
-          <input
-            type="checkbox"
-            checked={Boolean(widget.config.smooth ?? true)}
-            onChange={(e) =>
-              onUpdateWidget(widget.id, {
-                config: { smooth: e.target.checked },
-              })
-            }
-            className="accent-[#3b82f6]"
-          />
-        </label>
+        <Switch
+          surface="dark"
+          checked={Boolean(widget.config.smooth ?? true)}
+          onChange={(checked) =>
+            onUpdateWidget(widget.id, { config: { smooth: checked } })
+          }
+          label="Smooth curve"
+          className="w-full"
+        />
       )}
 
       <div className="space-y-1.5 max-h-48 overflow-auto pr-1">
@@ -243,20 +208,20 @@ function ChartSeriesEditor({
               value={String(point[xKey] ?? "")}
               onChange={(e) => updatePoint(idx, xKey, e.target.value)}
               aria-label={`Point ${idx + 1} label`}
-              className="h-8 w-20 rounded-md border border-white/[0.08] bg-[#141415] px-2 text-xs text-[#ededed]"
+              className="h-8 w-20 rounded-lg border border-[#2a2a2a] bg-[#0a0a0a] px-2 text-xs text-white"
             />
             <input
               type="number"
               value={Number(point[seriesKey] ?? 0)}
               onChange={(e) => updatePoint(idx, seriesKey, e.target.value)}
               aria-label={`Point ${idx + 1} value`}
-              className="h-8 flex-1 rounded-md border border-white/[0.08] bg-[#141415] px-2 text-xs text-[#ededed] font-mono tabular-nums"
+              className="h-8 flex-1 rounded-lg border border-[#2a2a2a] bg-[#0a0a0a] px-2 text-xs text-white font-mono tabular-nums"
             />
             <button
               type="button"
               onClick={() => removePoint(idx)}
               aria-label="Remove data point"
-              className="p-1 text-[#85858b] hover:text-[#e5484d] cursor-pointer"
+              className="p-1 text-[#6e6e73] hover:text-[#e5484d] cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
@@ -267,7 +232,7 @@ function ChartSeriesEditor({
       <button
         type="button"
         onClick={addPoint}
-        className="inline-flex h-7 items-center gap-1 rounded-md border border-white/[0.08] bg-[#232325] px-2.5 text-xs text-[#a1a1a6] hover:text-[#ededed] cursor-pointer"
+        className="inline-flex h-7 items-center gap-1 rounded-full border border-[#2a2a2a] bg-[#1f1f1f] px-3 text-xs text-[#a8a8a8] hover:text-white cursor-pointer"
       >
         <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
         Add point
@@ -297,18 +262,16 @@ function PieDataEditor({
   };
 
   return (
-    <div className="space-y-3 border-t border-white/[0.08] pt-3">
-      <label className="flex items-center justify-between text-xs text-[#ededed]">
-        <span>Donut ring</span>
-        <input
-          type="checkbox"
-          checked={Boolean(widget.config.donut ?? true)}
-          onChange={(e) =>
-            onUpdateWidget(widget.id, { config: { donut: e.target.checked } })
-          }
-          className="accent-[#3b82f6]"
-        />
-      </label>
+    <div className="space-y-3 border-t border-[#2a2a2a] pt-3">
+      <Switch
+        surface="dark"
+        checked={Boolean(widget.config.donut ?? true)}
+        onChange={(checked) =>
+          onUpdateWidget(widget.id, { config: { donut: checked } })
+        }
+        label="Donut ring"
+        className="w-full"
+      />
 
       <div className="space-y-1.5">
         {data.map((slice, idx) => (
@@ -317,13 +280,13 @@ function PieDataEditor({
               type="text"
               value={slice.name}
               onChange={(e) => updateSlice(idx, "name", e.target.value)}
-              className="h-8 w-24 rounded-md border border-white/[0.08] bg-[#141415] px-2 text-xs text-[#ededed]"
+              className="h-8 w-24 rounded-lg border border-[#2a2a2a] bg-[#0a0a0a] px-2 text-xs text-white"
             />
             <input
               type="number"
               value={slice.value}
               onChange={(e) => updateSlice(idx, "value", e.target.value)}
-              className="h-8 flex-1 rounded-md border border-white/[0.08] bg-[#141415] px-2 text-xs text-[#ededed] font-mono tabular-nums"
+              className="h-8 flex-1 rounded-lg border border-[#2a2a2a] bg-[#0a0a0a] px-2 text-xs text-white font-mono tabular-nums"
             />
           </div>
         ))}
